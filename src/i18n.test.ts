@@ -17,7 +17,7 @@ describe('translations', () => {
     ].map(match => match[1]!)
     expect(phrases.length).toBeGreaterThan(50)
     // Developer-facing text and code values that never reach the page.
-    const internal = new Set(['Application root is missing.', 'puzzled'])
+    const internal = new Set(['Application root is missing.', 'dizzy'])
     expect([...new Set(phrases)].filter(phrase => !(phrase in zh) && !internal.has(phrase))).toEqual([])
   })
   it('keeps every placeholder', () => {

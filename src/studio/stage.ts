@@ -8,7 +8,7 @@ import skylineDay from './art/skyline-day.png'
 import skylineNight from './art/skyline-night.png'
 import studioDay from './art/studio-day.png'
 import studioNight from './art/studio-night.png'
-import { CLIP, CLIPS, FRAME, frameIndex, headOffset, isOver, poseAt, type Action, type Frame } from './presenter'
+import { CLIP, CLIPS, FRAME, frameIndex, headOffset, isOver, onSpiral, poseAt, SPIRAL, type Action, type Frame } from './presenter'
 import { boltAt, drawGlass, drawSky, HEIGHT, WIDTH } from './sky'
 
 export type Screen = 'data' | 'static' | 'bars'
@@ -111,6 +111,32 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
     for (const [x, y, w, h] of parts) ctx!.fillRect(left + x, top + y, w, h)
   }
 
+  function drawSpirals(headX: number, headY: number, clock: number) {
+    const { radius, left, right, y } = SPIRAL
+    // Twelve steps a turn, like the other hand-made frames.
+    const turns = Math.floor(clock * 10) / 12
+    ctx!.fillStyle = '#14183a'
+    for (let dy = -radius; dy <= radius; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        if (!onSpiral(dx, dy, turns)) continue
+        ctx!.fillRect(PRESENTER.x + left + headX + dx, PRESENTER.y + y + headY + dy, 1, 1)
+        ctx!.fillRect(PRESENTER.x + right + headX + dx, PRESENTER.y + y + headY + dy, 1, 1)
+      }
+    }
+  }
+
+  /** Stars and question marks circle her head: one half of the ring passes behind it, the other in front. */
+  function drawConfusion(headX: number, headY: number, clock: number, front: boolean) {
+    for (let i = 0; i < 4; i++) {
+      const angle = (clock / 3.6 + i / 4) * 2 * Math.PI
+      if (Math.sin(angle) >= 0 !== front) continue
+      const left = Math.round(PRESENTER.x + headX + 50 * Math.cos(angle)) - 4
+      const top = Math.round(PRESENTER.y - 151 + headY + 9 * Math.sin(angle)) - 5
+      if (i % 2) drawSymbol('#fff3d6', left, top, [[1, 0, 5, 2], [0, 1, 2, 3], [5, 1, 2, 3], [3, 4, 3, 2], [3, 5, 2, 2], [3, 9, 2, 2]])
+      else drawSymbol('#ffd65c', left, top, [[4, 0, 1, 2], [3, 2, 3, 1], [0, 3, 9, 2], [1, 5, 7, 1], [2, 6, 5, 1], [1, 7, 3, 1], [5, 7, 3, 1], [1, 8, 1, 1], [7, 8, 1, 1]])
+    }
+  }
+
   function drawExtras(frame: Frame, lift: number, now: number) {
     const { x, y } = PRESENTER
     if (frame === 'startled') drawSymbol('#ffd65c', x + 50, y - 154 - lift, [[0, 0, 5, 12], [0, 15, 5, 5]])
@@ -135,10 +161,12 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
       const half = Math.round((34 - lift * .3) * Math.sqrt(1 - row * row / 30))
       ctx!.fillRect(x - half, y + row - 1, half * 2, 1)
     }
+    const [headX, headY] = headOffset(frame)
+    if (action === 'dizzy') drawConfusion(headX, headY, clock, false)
     ctx!.drawImage(images.presenter, frameIndex(frame) * FRAME.width, 0, FRAME.width, FRAME.height,
       x - FRAME.footX, y - FRAME.footY - lift, FRAME.width, FRAME.height)
 
-    const [headX, headY] = headOffset(frame)
+    if (action === 'dizzy') drawSpirals(headX, headY, clock)
     const age = motion.matches ? Infinity : now - clipStart
     const pop = age < .36 ? Math.round(5 * Math.sin(age / .36 * Math.PI)) : 0
     const left = x + CLIP.x + headX
@@ -152,6 +180,7 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
         ctx!.fillRect(Math.round(left + 16 + radius * Math.cos(angle)), Math.round(top + 14 + radius * .8 * Math.sin(angle)), 2, 2)
       }
     }
+    if (action === 'dizzy') drawConfusion(headX, headY, clock, true)
     drawExtras(frame, lift, now)
   }
 
@@ -189,7 +218,8 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
     // A fixed clock gives one representative frame when motion is reduced.
     const clock = still ? 1 : now
     night = still || Math.abs(scene.night - night) < .01 ? scene.night : night + (scene.night - night) * .07
-    if (isOver(action, now - actionStart)) action = 'idle'
+    // Without a signal she stays dizzy, also after a jump.
+    if (isOver(action, now - actionStart)) { action = scene.screen === 'bars' ? 'dizzy' : 'idle'; actionStart = now }
     if (action === 'idle' && !still && now - lastActive > NAP_AFTER) { action = 'nap'; actionStart = now }
 
     ctx!.imageSmoothingEnabled = false
@@ -209,7 +239,7 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
     drawCameras(art, now)
     // Reduced motion needs a new frame only when an action ends.
     if (!still) schedule()
-    else if (action !== 'idle') window.setTimeout(schedule, 500)
+    else if (action !== 'idle' && action !== 'dizzy') window.setTimeout(schedule, 500)
   }
 
   const schedule = () => { if (!request && !destroyed) request = requestAnimationFrame(draw) }

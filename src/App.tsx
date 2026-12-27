@@ -20,7 +20,7 @@ import type { Action } from './studio/presenter'
 import type { Weather } from './types/weather'
 import './styles/app.css'
 
-const REACTIONS = { idle: 'idle', loading: 'idle', choosing: 'talk', success: 'show', error: 'puzzled' } satisfies Record<string, Action>
+const REACTIONS = { idle: 'idle', loading: 'idle', choosing: 'talk', success: 'show', error: 'dizzy' } satisfies Record<string, Action>
 const LINES = {
   idle: 'Welcome! Which city shall we look at?', loading: 'One moment, finding the channel.',
   choosing: 'Several places share that name. Which one?', error: 'Hmm, I could not get a picture.',

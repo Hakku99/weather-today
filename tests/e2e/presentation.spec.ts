@@ -102,15 +102,15 @@ for (const view of ['overview', 'hours']) test(`keeps the ${view} on the screen 
     }
     return count
   })
-  await expect.poll(async () => { await page.clock.runFor(100); return covered() }).toBe(0)
+  await expect.poll(async () => { await page.clock.fastForward(100); return covered() }).toBe(0)
   // The top of her head, to prove that she really leaves the floor.
   const air = () => page.locator('canvas').evaluate((canvas: HTMLCanvasElement) => canvas.getContext('2d')!.getImageData(410, 105, 1, 1).data[2]!)
-  await page.clock.runFor(4000)
+  await page.clock.fastForward(4000)
   expect(await air()).toBeGreaterThan(235)
   await page.getByRole('button', { name: 'Say hello to the presenter' }).click()
   let jumped = false
   for (let time = 0; time < 1000; time += 50) {
-    await page.clock.runFor(50)
+    await page.clock.fastForward(50)
     if (await air() < 235) jumped = true
     expect(await covered(), `${time}ms into the jump`).toBe(0)
   }
@@ -125,21 +125,52 @@ test('the presenter looks puzzled when the mouse is over her, and still jumps on
   const pixel = (x: number, y: number) => page.locator('canvas').evaluate((canvas: HTMLCanvasElement, [x, y]) =>
     [...canvas.getContext('2d')!.getImageData(x!, y!, 1, 1).data.slice(0, 3)].join(), [x, y])
   const question = async () => await pixel(481, 118) === '255,214,92'
-  await expect.poll(async () => { await page.clock.runFor(100); return pixel(428, 200) }).not.toBe('0,0,0')
-  await page.clock.runFor(5000) // Any greeting is over.
+  await expect.poll(async () => { await page.clock.fastForward(100); return pixel(428, 200) }).not.toBe('0,0,0')
+  // Any greeting is over. From here only the test moves the clock, so a slow browser cannot finish the jump early.
+  await page.clock.pauseAt(new Date('2026-10-05T04:00:30Z'))
+  await page.clock.fastForward(100)
   expect(await question()).toBe(false)
   const presenter = page.getByRole('button', { name: 'Say hello to the presenter' })
   await presenter.hover()
-  await page.clock.runFor(200)
+  await page.clock.fastForward(200)
   expect(await question()).toBe(true)
   await presenter.click()
-  await page.clock.runFor(200)
+  await page.clock.fastForward(200)
   expect(await question()).toBe(false)
   // Coming back in the middle of a jump does not interrupt it.
   await page.mouse.move(0, 0)
   await presenter.hover()
-  await page.clock.runFor(100)
+  await page.clock.fastForward(100)
   expect(await question()).toBe(false)
+})
+
+test('without a signal her eyes turn into spirals, also after a jump, until the next search', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.clock.install({ time: new Date('2026-10-05T04:00:00Z') })
+  await page.route('**/api/openweather*', route => route.fulfill({ status: 500, json: {} }))
+  await page.goto('/')
+  // Dark line pixels in the lower half of one eye: a spiral that turns keeps changing them, open eyes do not.
+  const eye = () => page.locator('canvas').evaluate((canvas: HTMLCanvasElement) =>
+    [...canvas.getContext('2d')!.getImageData(410, 178, 11, 5).data].map((value, i) => i % 4 || value !== 20 ? '' : i / 4).join(' ').trim())
+  const looks = async () => {
+    const seen = new Set<string>()
+    for (let i = 0; i < 6; i++) { await page.clock.fastForward(100); seen.add(await eye()) }
+    return seen.size
+  }
+  await expect.poll(async () => { await page.clock.fastForward(100); return brightness(page, 0, 0, 544, 312) }).toBeGreaterThan(30)
+  expect(await looks()).toBe(1)
+  await page.getByRole('textbox').fill('Johor, MY')
+  await page.getByRole('textbox').press('Enter')
+  await expect(board(page)).toHaveAttribute('data-phase', 'error')
+  expect(await looks()).toBeGreaterThan(3)
+  await page.getByRole('button', { name: 'Say hello to the presenter' }).click()
+  await page.clock.fastForward(3000)
+  expect(await looks()).toBeGreaterThan(3)
+  await mockWeather(page)
+  await page.getByRole('textbox').press('Enter')
+  await expect(board(page)).toHaveAttribute('data-phase', 'success')
+  await page.clock.fastForward(4000)
+  expect(await looks()).toBe(1)
 })
 
 test('switching to the hours and back moves nothing else', async ({ page }) => {
