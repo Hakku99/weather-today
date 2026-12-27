@@ -67,8 +67,7 @@ export default function App({ service = weatherService }: { service?: WeatherSer
             input={input} clearButton={clearButton} t={t}
             onChange={search.change} onSearch={() => { void search.search() }} onLocate={() => { void search.locate() }} onClear={search.clear} />
           <div className="flex gap-2 max-md:order-2 max-md:ml-auto">
-            {/* The system font avoids downloading the large Chinese font for one label. */}
-            <button type="button" className="key font-system" lang={language === 'zh' ? 'en' : 'zh-CN'}
+            <button type="button" className="key" lang={language === 'zh' ? 'en' : 'zh-CN'}
               onClick={() => chooseLanguage(language === 'zh' ? 'en' : 'zh')}>{language === 'zh' ? 'English' : '中文'}</button>
             <button type="button" className="key" aria-label={t('Toggle dark mode')} aria-pressed={dark}
               title={t(`Switch to ${nextTheme} theme`)} onClick={() => choose(nextTheme)}><PixelIcon name={dark ? 'moon' : 'sun'} /></button>

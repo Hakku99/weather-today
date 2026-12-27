@@ -462,8 +462,8 @@ test('does not download the large Chinese font for an English page', async ({ pa
   await search(page)
   await page.evaluate(() => document.fonts.ready)
   expect(await page.evaluate(() => [...document.fonts].filter(font => font.status === 'loaded').length)).toBeGreaterThan(0)
-  // The production build inlines the small Latin font, so it may not be requested at all.
-  expect(fonts.filter(url => !url.includes('latin') && !url.startsWith('data:'))).toEqual([])
+  // The production build inlines the small Latin and 中文 fonts, so they may not be requested at all.
+  expect(fonts.filter(url => !/latin|zhongwen|^data:/.test(url))).toEqual([])
 })
 
 test('theme preference corruption and write denial keep controls usable', async ({ page }) => {

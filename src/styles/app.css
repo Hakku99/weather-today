@@ -1,8 +1,16 @@
 @import 'tailwindcss';
 
+/* Only 中 and 文, cut from Fusion Pixel with pyftsubset, so the language button
+   on an English page does not download the 730 KB Chinese font. */
+@font-face {
+  font-family: 'Fusion Pixel Zhongwen';
+  src: url('./fonts/fusion-pixel-zhongwen.woff2') format('woff2');
+  font-display: swap;
+  unicode-range: U+4E2D, U+6587;
+}
+
 @theme inline {
-  --font-sans: 'Fusion Pixel 12px Proportional SC', 'Microsoft YaHei', 'PingFang SC', sans-serif;
-  --font-system: system-ui, 'Microsoft YaHei', 'PingFang SC', sans-serif;
+  --font-sans: 'Fusion Pixel Zhongwen', 'Fusion Pixel 12px Proportional SC', 'Microsoft YaHei', 'PingFang SC', sans-serif;
   --color-page: var(--page);
   --color-page-ink: var(--page-ink);
   --color-frame: var(--frame);
