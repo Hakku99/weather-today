@@ -17,7 +17,7 @@ A late-night TV weather studio in pixel art. Search a city, and the big screen s
 
 - **Weather you can see.** Rain, snow, fog, lightning, sun and moon are drawn live on a canvas, behind and in front of the window glass. The sky follows the real sunrise and sunset at the searched city, with a half-hour twilight.
 - **Weather you can hear, if you like.** One button turns on soft rain, thunder in step with the lightning, wind, a breeze, birds or crickets. It is off by default and falls silent in a hidden tab.
-- **Real HTML on the screen.** The canvas is only the scenery. Every number and button is accessible HTML, laid over the studio on wide screens and below it on phones.
+- **Real HTML on the screen.** The canvas is only the scenery. Every number and button is accessible HTML, laid over the studio on wide screens and below it on phones, where the studio moves in for a close-up.
 - **One click to your own weather.** "Use my location" asks the browser, then falls back to the approximate position of the IP address. Favorites are one click away on the next visit.
 - **English and Chinese.** Both the interface and the city search, such as `吉隆坡, 马来西亚`.
 - **Respects the visitor.** Follows the system theme and reduced-motion setting, meets WCAG AA text contrast, and keeps lightning under three flashes per second. The theme changes only the interface, never the time of day.

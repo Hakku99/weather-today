@@ -34,11 +34,14 @@ export default function Studio({ scene, action, cue, t, children }: Props) {
 
   return (
     <div className="studio relative mx-auto w-full border-4 border-frame bg-panel">
-      <canvas ref={canvas} width="544" height="312" className="block w-full [image-rendering:pixelated]"
-        role="img" aria-label={t('Weather studio with a presenter. The windows show the weather.')} />
-      <button type="button" className="absolute top-[38%] left-[70%] hidden h-[50%] w-[16%] cursor-pointer md:block"
-        aria-label={t('Say hello to the presenter')} onClick={() => stage.current?.act('jump')}
-        onPointerEnter={event => { if (event.pointerType !== 'touch') stage.current?.hover() }} />
+      {/* Phones get a close-up: the 360x240 studio pixels from (164, 72), about one CSS pixel each. */}
+      <div className="relative overflow-clip max-md:aspect-3/2">
+        <canvas ref={canvas} width="544" height="312" className="block w-full [image-rendering:pixelated] max-md:absolute max-md:bottom-0 max-md:left-[calc(-164/360*100%)] max-md:w-[calc(544/360*100%)] max-md:max-w-none"
+          role="img" aria-label={t('Weather studio with a presenter. The windows show the weather.')} />
+        <button type="button" className="absolute top-[24%] left-[57%] h-[65%] w-[32%] cursor-pointer md:top-[38%] md:left-[70%] md:h-[50%] md:w-[16%]"
+          aria-label={t('Say hello to the presenter')} onClick={() => stage.current?.act('jump')}
+          onPointerEnter={event => { if (event.pointerType !== 'touch') stage.current?.hover() }} />
+      </div>
       {children}
     </div>
   )
