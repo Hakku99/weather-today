@@ -9,6 +9,8 @@ const FRAMES = {
   dip: [0, 5], crouch: [0, 9], rise: [0, 0], peak: [0, 0], fall: [0, 0], cheer: [0, 0],
   nap0: [-6, 3], nap1: [-4, 2], nap2: [-2, 1], nap3: [0, 0], nap4: [2, 1], nap5: [4, 2], nap6: [6, 3], startled: [0, 0],
   dizzy0: [-2, 1], dizzy1: [0, 0], dizzy2: [2, 1],
+  lookLeft: [0, 0], lookRight: [0, 0], hum0: [-4, 2], hum1: [-2, 1], hum2: [0, 0], hum3: [2, 1], hum4: [4, 2],
+  yawnStart: [0, 0], yawnWide: [0, 0], yawnCover: [0, 0], yawnCoverLow: [0, 1],
 } satisfies Record<string, [number, number]>
 export type Frame = keyof typeof FRAMES
 const ORDER = Object.keys(FRAMES)
@@ -30,20 +32,43 @@ export function onSpiral(dx: number, dy: number, turns: number): boolean {
   return phase - Math.floor(phase) < .5
 }
 
-export type Action = 'idle' | 'jump' | 'show' | 'talk' | 'puzzled' | 'dizzy' | 'nap'
+/** Small things she does on her own while nobody needs her. */
+export type Pastime = 'look' | 'hum' | 'yawn'
+export type Action = 'idle' | 'jump' | 'show' | 'talk' | 'puzzled' | 'dizzy' | 'nap' | Pastime
 export type Pose = { frame: Frame; lift: number }
 
 const cycle = <T,>(items: readonly T[], step: number): T => items[Math.floor(step) % items.length]!
 const IDLE = [['idleInLeft', 'idleIn', 'idleInRight'], ['idleOutLeft', 'idleOut', 'idleOutRight']] as const
 const TALK = ['talkWide', 'talkSmall', 'talkLow', 'idleIn', 'talkSmall', 'talkWide', 'idleInRight'] as const
+const HUM = ['hum0', 'hum1', 'hum2', 'hum3', 'hum4'] as const
 const NAP = ['nap0', 'nap1', 'nap2', 'nap3', 'nap4', 'nap5', 'nap6'] as const
 /** Seconds each action lasts before she rests again. A nap lasts until something wakes her. */
-const LENGTH: Record<Action, number> = { idle: Infinity, jump: 1.9, show: 2.6, talk: 3.2, puzzled: 3, dizzy: Infinity, nap: Infinity }
+const LENGTH: Record<Action, number> = { idle: Infinity, jump: 1.9, show: 2.6, talk: 3.2, puzzled: 3, dizzy: Infinity, nap: Infinity, look: 2.5, hum: 4, yawn: 2.6 }
 
 export const isOver = (action: Action, elapsed: number) => elapsed >= LENGTH[action]
 
+const YAWN_AFTER = 30
+export const isPastime = (action: Action): action is Pastime => action === 'look' || action === 'hum' || action === 'yawn'
+/** Seconds of plain breathing before the next pastime. `random` is from 0 to 1. */
+export const pastimeDelay = (random: number) => 8 + random * 7
+/** Never the same one twice in a row. Yawning is a sign that a nap is near, so it waits until she has been alone for a while. */
+export function pickPastime(last: Pastime | null, alone: number, random: number): Pastime {
+  if (alone > YAWN_AFTER && last !== 'yawn') return 'yawn'
+  const choices = (['look', 'hum'] as const).filter(pastime => pastime !== last)
+  return choices[Math.floor(random * choices.length)]!
+}
+
+/** One blink in every 4.25 s, at an uneven moment, so two blinks are 2.5 to 6 s apart. */
+export function isBlinking(clock: number): boolean {
+  const slot = Math.floor(clock / 4.25)
+  const noise = Math.sin(slot * 12.9898) * 43758.5453
+  const start = 1 + (noise - Math.floor(noise)) * 1.75
+  const t = clock - slot * 4.25
+  return t >= start && t < start + .15
+}
+
 function idle(clock: number): Pose {
-  if (clock % 4.2 > 3.9 && clock % 4.2 < 4.05) return { frame: 'blink', lift: 0 }
+  if (isBlinking(clock)) return { frame: 'blink', lift: 0 }
   // Breathing, with the hair tails following a beat later.
   return { frame: IDLE[Math.floor(clock / .8) % 2 ? 1 : 0][cycle([0, 1, 2, 1] as const, clock / .4 + .5)], lift: 0 }
 }
@@ -67,8 +92,21 @@ function nap(t: number): Pose {
   return { frame: u < 6.7 || (u >= 7 && u < 7.3) ? 'blink' : 'idleIn', lift: 0 }
 }
 
+function look(t: number): Frame {
+  if (t < 1) return 'lookLeft'
+  if (t < 1.15) return 'blink'
+  return t < 2.25 ? 'lookRight' : 'idleIn'
+}
+
+function yawn(t: number): Frame {
+  if (t < .35) return 'yawnStart'
+  if (t < .95) return 'yawnWide'
+  if (t < 2.15) return cycle(['yawnCover', 'yawnCoverLow'] as const, (t - .95) / .4)
+  return t < 2.4 ? 'blink' : 'idleIn'
+}
+
 /** The one frame that stands for an action when motion is reduced. */
-const STILL: Record<Action, Frame> = { idle: 'idleIn', jump: 'cheer', show: 'show', talk: 'talkWide', puzzled: 'puzzled', dizzy: 'dizzy1', nap: 'nap3' }
+const STILL: Record<Action, Frame> = { idle: 'idleIn', jump: 'cheer', show: 'show', talk: 'talkWide', puzzled: 'puzzled', dizzy: 'dizzy1', nap: 'nap3', look: 'idleIn', hum: 'idleIn', yawn: 'idleIn' }
 
 export function poseAt(action: Action, elapsed: number, clock: number, still: boolean): Pose {
   if (still) return { frame: STILL[action], lift: 0 }
@@ -79,6 +117,9 @@ export function poseAt(action: Action, elapsed: number, clock: number, still: bo
     case 'puzzled': return { frame: cycle(['puzzled', 'puzzledLow'] as const, elapsed / .5), lift: 0 }
     case 'dizzy': return { frame: cycle(['dizzy0', 'dizzy1', 'dizzy2', 'dizzy1'] as const, elapsed / .4), lift: 0 }
     case 'nap': return nap(elapsed)
+    case 'look': return { frame: look(elapsed), lift: 0 }
+    case 'hum': return { frame: HUM[Math.round(2 + 2 * Math.sin(elapsed * Math.PI))]!, lift: 0 }
+    case 'yawn': return { frame: yawn(elapsed), lift: 0 }
     case 'idle': return idle(clock)
   }
 }

@@ -8,7 +8,7 @@ import skylineDay from './art/skyline-day.png'
 import skylineNight from './art/skyline-night.png'
 import studioDay from './art/studio-day.png'
 import studioNight from './art/studio-night.png'
-import { CLIP, CLIPS, FRAME, frameIndex, headOffset, isOver, onSpiral, poseAt, SPIRAL, type Action, type Frame } from './presenter'
+import { CLIP, CLIPS, FRAME, frameIndex, headOffset, isOver, isPastime, onSpiral, pastimeDelay, pickPastime, poseAt, SPIRAL, type Action, type Frame, type Pastime } from './presenter'
 import { boltAt, drawGlass, drawSky, HEIGHT, WIDTH } from './sky'
 
 export type Screen = 'data' | 'static' | 'bars'
@@ -77,6 +77,8 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
   let actionStart = 0
   let clipStart = -Infinity
   let lastActive = seconds()
+  let lastPastime: Pastime | null = null
+  let nextPastime = lastActive + pastimeDelay(Math.random())
   let request = 0
   let lastFrame = -Infinity
   /** What the backdrop shows now. */
@@ -173,6 +175,18 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
     }
   }
 
+  /** Two notes at a time drift up beside her, in turn a quaver and a pair. */
+  function drawNotes(elapsed: number) {
+    for (let i = 0; i < 3; i++) {
+      const age = elapsed - i * 1.1
+      if (age < 0 || age > 1.7) continue
+      const left = Math.round(PRESENTER.x + 46 + age * 7 + 2 * Math.sin(age * 5))
+      const top = Math.round(PRESENTER.y - 134 - age * 16)
+      if (i % 2) drawSymbol('#a9f0ff', left, top, [[3, 0, 8, 2], [3, 2, 1, 7], [10, 2, 1, 6], [0, 8, 4, 3], [7, 7, 4, 3]])
+      else drawSymbol('#ffd65c', left, top, [[3, 0, 2, 9], [5, 1, 2, 2], [6, 3, 2, 2], [0, 8, 5, 3]])
+    }
+  }
+
   function drawPresenter(images: Art, now: number, clock: number) {
     const { x, y } = PRESENTER
     const { frame, lift } = poseAt(action, now - actionStart, clock, motion.matches)
@@ -201,6 +215,7 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
       }
     }
     if (action === 'dizzy') drawConfusion(headX, headY, clock, true)
+    if (action === 'hum' && !motion.matches) drawNotes(now - actionStart)
     drawExtras(frame, lift, now)
   }
 
@@ -256,8 +271,12 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
     const clock = still ? 1 : now
     night = still || Math.abs(scene.night - night) < .01 ? scene.night : night + (scene.night - night) * .07
     // Without a signal she stays dizzy, also after a jump.
-    if (isOver(action, now - actionStart)) { action = scene.screen === 'bars' ? 'dizzy' : 'idle'; actionStart = now }
+    if (isOver(action, now - actionStart)) { action = scene.screen === 'bars' ? 'dizzy' : 'idle'; actionStart = now; nextPastime = now + pastimeDelay(Math.random()) }
     if (action === 'idle' && !still && now - lastActive > NAP_AFTER) { action = 'nap'; actionStart = now }
+    if (action === 'idle' && !still && now >= nextPastime) {
+      action = lastPastime = pickPastime(lastPastime, now - lastActive, Math.random())
+      actionStart = now
+    }
 
     ctx!.imageSmoothingEnabled = false
     const tick = Math.floor(clock * BACKDROP_RATE)
@@ -284,7 +303,11 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
   const schedule = () => { if (!request && !destroyed) request = requestAnimationFrame(draw) }
   function wake() {
     lastActive = seconds()
-    if (action === 'nap') { action = 'idle'; schedule() }
+    if (action === 'nap' || isPastime(action)) {
+      action = 'idle'
+      nextPastime = lastActive + pastimeDelay(Math.random())
+      schedule()
+    }
   }
 
   void loadArt().then(images => { art = images; schedule() }, () => { /* The HTML panel does not need the art. */ })
@@ -295,6 +318,7 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
     action = next
     actionStart = seconds()
     lastActive = actionStart
+    nextPastime = actionStart + pastimeDelay(Math.random())
     // Showing a forecast replays the clip change, and with it the opening lightning.
     if (next === 'show') clipStart = actionStart
     schedule()
@@ -303,7 +327,7 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
   return {
     act,
     /** She wonders what the visitor wants, but never breaks off a jump or a forecast for it. */
-    hover() { if (action === 'idle' || action === 'nap') act('puzzled') },
+    hover() { if (action === 'idle' || action === 'nap' || isPastime(action)) act('puzzled') },
     update(next) {
       if (clipOf(next) !== clipOf(scene)) clipStart = seconds()
       scene = next
