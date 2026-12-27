@@ -33,7 +33,14 @@ const SCREEN = { x: 128, y: 34, width: 302, height: 176 }
 const PRESENTER = { x: 428, y: 277 }
 const CAMERAS = [{ x: 78, y: 196, flip: 1 }, { x: 492, y: 200, flip: -1 }] as const
 const NAP_AFTER = 45
+const FALLING: ReadonlySet<Sky> = new Set(['rain', 'thunder', 'snow'])
 const DIM: Partial<Record<Sky, number>> = { rain: .07, thunder: .13, mist: .03, snow: .02 }
+/** Grey snow for the loading screen, as RGB. */
+const STATIC = [[42, 49, 88], [86, 96, 142], [139, 149, 189], [201, 209, 234]] as const
+/** Clouds, stars and static change this many times a second, so the backdrop is only redrawn that often. */
+const BACKDROP_RATE = 14
+/** Milliseconds between frames. Screens up to 90 Hz draw every frame, faster ones every second or third. */
+const FRAME_GAP = 10.5
 const BARS = ['#d8dce8', '#e8d04a', '#4fc3d8', '#58b868', '#c860b8', '#d8505a', '#4a62c8']
 
 async function loadArt(): Promise<Art> {
@@ -48,12 +55,18 @@ async function loadArt(): Promise<Art> {
 
 export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
   const ctx = canvas.getContext('2d')
-  const layer = document.createElement('canvas')
-  layer.width = WIDTH
-  layer.height = HEIGHT
-  const glassCtx = layer.getContext('2d')
+  const createLayer = (width: number, height: number) => {
+    const layer = document.createElement('canvas')
+    layer.width = width
+    layer.height = height
+    return layer.getContext('2d')
+  }
+  const glassCtx = createLayer(WIDTH, HEIGHT)
+  const backCtx = createLayer(WIDTH, HEIGHT)
+  // One pixel for every 2x2 dot of static.
+  const staticCtx = createLayer(SCREEN.width / 2, SCREEN.height / 2)
   // Without a canvas the page still works: every fact is in the HTML panel.
-  if (!ctx || !glassCtx) return { update() {}, act() {}, hover() {}, destroy() {} }
+  if (!ctx || !glassCtx || !backCtx || !staticCtx) return { update() {}, act() {}, hover() {}, destroy() {} }
 
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const seconds = () => performance.now() / 1000
@@ -65,40 +78,46 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
   let clipStart = -Infinity
   let lastActive = seconds()
   let request = 0
+  let lastFrame = -Infinity
+  /** What the backdrop shows now. */
+  let drawn: { scene: Scene; night: number; tick: number } | null = null
   let destroyed = false
 
   function drawScreen(clock: number) {
     const { x, y, width, height } = SCREEN
     if (scene.screen === 'static') {
-      const tick = motion.matches ? 0 : Math.floor(clock * 14)
-      for (let row = 0; row < height; row += 2) {
-        for (let column = 0; column < width; column += 2) {
+      const tick = motion.matches ? 0 : Math.floor(clock * BACKDROP_RATE)
+      const dots = staticCtx!.createImageData(width / 2, height / 2)
+      for (let i = 0, row = 0; row < height; row += 2) {
+        for (let column = 0; column < width; column += 2, i += 4) {
           // Cheap integer hash: grey snow that changes every tick.
           const hash = Math.imul((row * 151 + column) ^ (tick * 7919), 0x9e3779b1) >>> 24
-          ctx!.fillStyle = ['#2a3158', '#56608e', '#8b95bd', '#c9d1ea'][hash & 3]!
-          ctx!.fillRect(x + column, y + row, 2, 2)
+          dots.data.set(STATIC[hash & 3]!, i)
+          dots.data[i + 3] = 255
         }
       }
+      staticCtx!.putImageData(dots, 0, 0)
+      backCtx!.drawImage(staticCtx!.canvas, x, y, width, height)
       return
     }
     if (scene.screen === 'bars') {
       BARS.forEach((color, i) => {
-        ctx!.fillStyle = color
-        ctx!.fillRect(x + Math.round(i * width / BARS.length), y, Math.ceil(width / BARS.length), height)
+        backCtx!.fillStyle = color
+        backCtx!.fillRect(x + Math.round(i * width / BARS.length), y, Math.ceil(width / BARS.length), height)
       })
       return
     }
-    ctx!.fillStyle = scene.dark ? '#1c265c' : '#e8f3ff'
-    ctx!.fillRect(x, y, width, height)
-    ctx!.fillStyle = scene.dark ? '#212d68' : '#dbeafc'
-    for (let row = 2; row < height; row += 4) ctx!.fillRect(x, y + row, width, 1)
+    backCtx!.fillStyle = scene.dark ? '#1c265c' : '#e8f3ff'
+    backCtx!.fillRect(x, y, width, height)
+    backCtx!.fillStyle = scene.dark ? '#212d68' : '#dbeafc'
+    for (let row = 2; row < height; row += 4) backCtx!.fillRect(x, y + row, width, 1)
     if (scene.headline === null || !art) return
     // Between the left edge of the close-up on phones and the presenter.
-    ctx!.drawImage(art.hairClips, clipCell() * CLIP.width, 0, CLIP.width, CLIP.height, x + 52, y + 74, CLIP.width * 2, CLIP.height * 2)
-    ctx!.fillStyle = scene.dark ? '#fff6dc' : '#14234f'
-    ctx!.font = '48px "Fusion Pixel 12px Proportional SC", sans-serif'
-    ctx!.textBaseline = 'middle'
-    ctx!.fillText(scene.headline, x + 124, y + 105, 96)
+    backCtx!.drawImage(art.hairClips, clipCell() * CLIP.width, 0, CLIP.width, CLIP.height, x + 52, y + 74, CLIP.width * 2, CLIP.height * 2)
+    backCtx!.fillStyle = scene.dark ? '#fff6dc' : '#14234f'
+    backCtx!.font = '48px "Fusion Pixel 12px Proportional SC", sans-serif'
+    backCtx!.textBaseline = 'middle'
+    backCtx!.fillText(scene.headline, x + 124, y + 105, 96)
   }
 
   const clipOf = ({ sky, night }: Scene) => sky === 'clear' && night > .5 ? 'moon' : sky
@@ -196,26 +215,43 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
       ctx!.save()
       ctx!.translate(x, y)
       ctx!.scale(flip, 1)
-      blend(images.cameraDay, images.cameraNight, -20)
+      blend(ctx!, images.cameraDay, images.cameraNight, -20)
       ctx!.fillStyle = live ? '#ff4a5e' : '#7a2140'
       ctx!.fillRect(-8, -1, 3, 3)
       ctx!.restore()
     }
   }
 
-  function blend(day: HTMLImageElement, dark: HTMLImageElement, x = 0) {
-    ctx!.drawImage(day, x, 0)
+  function blend(target: CanvasRenderingContext2D, day: HTMLImageElement, dark: HTMLImageElement, x = 0) {
+    target.drawImage(day, x, 0)
     if (!night) return
-    ctx!.globalAlpha = night
-    ctx!.drawImage(dark, x, 0)
-    ctx!.globalAlpha = 1
+    target.globalAlpha = night
+    target.drawImage(dark, x, 0)
+    target.globalAlpha = 1
   }
 
-  function draw() {
+  function drawBackdrop(images: Art, clock: number, still: boolean) {
+    backCtx!.imageSmoothingEnabled = false
+    drawScreen(clock)
+    drawSky(backCtx!, scene.sky, night, clock, still)
+    blend(backCtx!, images.skylineDay, images.skylineNight)
+    blend(backCtx!, images.studioDay, images.studioNight)
+  }
+
+  function drawWindows(images: Art, clock: number, bolt: number | null) {
+    drawGlass(glassCtx!, scene.sky, night, clock, bolt)
+    glassCtx!.globalCompositeOperation = 'destination-in'
+    glassCtx!.drawImage(images.glass, 0, 0)
+    glassCtx!.globalCompositeOperation = 'source-over'
+  }
+
+  function draw(time: number) {
     request = 0
     if (destroyed || !art) return
-    const now = seconds()
     const still = motion.matches
+    if (!still && time - lastFrame < FRAME_GAP) return schedule()
+    lastFrame = time
+    const now = seconds()
     // A fixed clock gives one representative frame when motion is reduced.
     const clock = still ? 1 : now
     night = still || Math.abs(scene.night - night) < .01 ? scene.night : night + (scene.night - night) * .07
@@ -224,15 +260,17 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
     if (action === 'idle' && !still && now - lastActive > NAP_AFTER) { action = 'nap'; actionStart = now }
 
     ctx!.imageSmoothingEnabled = false
-    drawScreen(clock)
-    drawSky(ctx!, scene.sky, night, clock, still)
-    blend(art.skylineDay, art.skylineNight)
-    blend(art.studioDay, art.studioNight)
-    drawGlass(glassCtx!, scene.sky, night, clock, scene.sky === 'thunder' && !still ? boltAt(now - clipStart) : null)
-    glassCtx!.globalCompositeOperation = 'destination-in'
-    glassCtx!.drawImage(art.glass, 0, 0)
-    glassCtx!.globalCompositeOperation = 'source-over'
-    ctx!.drawImage(layer, 0, 0)
+    const tick = Math.floor(clock * BACKDROP_RATE)
+    // Under reduced motion the few frames there are always draw everything, such as a font that has just loaded.
+    const stale = still || drawn?.scene !== scene || drawn.night !== night || drawn.tick !== tick
+    if (stale) {
+      drawBackdrop(art, clock, still)
+      drawn = { scene, night, tick }
+    }
+    // Only falling rain and snow need the glass in every frame.
+    if (stale || FALLING.has(scene.sky)) drawWindows(art, clock, scene.sky === 'thunder' && !still ? boltAt(now - clipStart) : null)
+    ctx!.drawImage(backCtx!.canvas, 0, 0)
+    ctx!.drawImage(glassCtx!.canvas, 0, 0)
     ctx!.fillStyle = `rgb(29 42 92 / ${(DIM[scene.sky] ?? 0) * (1 - night * .5) * 100}%)`
     ctx!.fillRect(0, 0, WIDTH, SCREEN.y)
     ctx!.fillRect(0, SCREEN.y + SCREEN.height, WIDTH, HEIGHT)
