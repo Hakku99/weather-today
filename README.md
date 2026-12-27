@@ -94,3 +94,7 @@ tests/           Proxy tests and Playwright end-to-end tests
 ## Credits
 
 Weather data © [OpenWeather](https://openweathermap.org/) and [Open-Meteo](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The pixel font is [Fusion Pixel](https://github.com/TakWolf/fusion-pixel-font), under the [OFL-1.1 license](public/fonts/fusion-pixel-OFL.txt). The studio and presenter art was generated with a local image model, then cleaned up, recoloured and animated with scripts.
+
+## License
+
+The code and the studio and presenter art are under the [PolyForm Noncommercial License 1.0.0](LICENSE.md): you may use, change and share them for noncommercial purposes only. For commercial use, ask first. The pixel font, the weather data and the npm packages keep their own licenses.
