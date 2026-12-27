@@ -57,6 +57,11 @@ export const zh: Record<string, string> = {
   'Choose a location': '选择地点',
   'Weather data ©': '天气数据 ©',
   'Buy me a coffee': '请我喝咖啡',
+  'Privacy': '隐私说明',
+  'Close': '关闭',
+  'Searches go through our server, hosted on Vercel, to OpenWeather. The coordinates of the place you view also go to Open-Meteo.': '搜索内容会经由我们部署在 Vercel 上的服务器发给 OpenWeather。所查看地点的坐标也会发给 Open-Meteo。',
+  'Your location is used only when you press "Use my location". It is rounded to about one kilometre and sent to OpenWeather to find your city. If your device cannot provide it, the approximate location of your IP address is used instead.': '只有点击「使用我的位置」时才会使用你的位置。坐标会先模糊到约一公里，再发给 OpenWeather 查找所在城市。如果设备无法定位，则改用 IP 地址的大致位置。',
+  'Search history, favorites and settings are stored only in this browser. This site has no accounts, ads or tracking.': '搜索记录、收藏和设置只保存在这个浏览器中。本站没有账号、广告或跟踪。',
 
   // What the presenter says
   'Welcome! Which city shall we look at?': '欢迎收看！想看哪个城市的天气？',

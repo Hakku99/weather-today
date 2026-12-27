@@ -93,11 +93,22 @@ export default function App({ service = weatherService }: { service?: WeatherSer
         <SearchHistory records={history.records} loading={search.loading} replayId={search.state.replayId} language={language} t={t}
           input={input} onReplay={(event) => search.show(event.location, event.id)} onDelete={history.remove} isFavorite={isFavorite} onFavorite={toggle} />
         <footer className="mt-6 flex flex-wrap justify-between gap-x-6 gap-y-2 text-sm">
-          <p>{t('Weather data ©')} <a className="underline" href="https://openweathermap.org/">OpenWeather</a>, <a className="underline" href="https://open-meteo.com/">Open-Meteo</a></p>
+          <p>{t('Weather data ©')} <a className="underline" href="https://openweathermap.org/">OpenWeather</a>, <a className="underline" href="https://open-meteo.com/">Open-Meteo</a> (<a className="underline" href="https://creativecommons.org/licenses/by/4.0/" rel="license">CC BY 4.0</a>)</p>
           <p className="flex gap-4">
             <a className="underline" href="https://github.com/Hakku99/weather-today" target="_blank" rel="noopener noreferrer">GitHub</a>
             <a className="underline" href="https://ko-fi.com/hakku99" target="_blank" rel="noopener noreferrer">{t('Buy me a coffee')}</a>
+            <button type="button" className="-m-3 cursor-pointer p-3 underline" popoverTarget="privacy">{t('Privacy')}</button>
           </p>
+          {/* A popover, because a taller page would push the favorites out of view after a reload. */}
+          <div id="privacy" popover="auto" role="dialog" aria-labelledby="privacy-title" className="m-auto max-h-[90svh] w-[min(36rem,calc(100%-1.5rem))] overflow-y-auto border-3 border-frame bg-panel p-5 text-base text-ink">
+            <div className="space-y-3">
+              <h2 id="privacy-title" className="text-xl">{t('Privacy')}</h2>
+              <p>{t('Searches go through our server, hosted on Vercel, to OpenWeather. The coordinates of the place you view also go to Open-Meteo.')}</p>
+              <p>{t('Your location is used only when you press "Use my location". It is rounded to about one kilometre and sent to OpenWeather to find your city. If your device cannot provide it, the approximate location of your IP address is used instead.')}</p>
+              <p>{t('Search history, favorites and settings are stored only in this browser. This site has no accounts, ads or tracking.')}</p>
+              <button type="button" className="key" popoverTarget="privacy" popoverTargetAction="hide">{t('Close')}</button>
+            </div>
+          </div>
         </footer>
       </div>
     </main>

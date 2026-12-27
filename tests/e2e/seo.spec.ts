@@ -24,6 +24,12 @@ test('serves complete, consistent homepage metadata without JavaScript', async (
   await expect(page.locator('meta[name="description"]')).toHaveCount(1)
 })
 
+test('explains the blank page when JavaScript is off', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('noscript p').first()).toBeVisible()
+  await expect(page.locator('noscript p').last()).toBeVisible()
+})
+
 test('serves the declared icons and share image at stable URLs', async ({ page, request }) => {
   await page.goto('/')
   await expect(page.locator('link[rel="icon"][type="image/png"]')).toHaveAttribute('href', '/assets/seo/favicon.png')
