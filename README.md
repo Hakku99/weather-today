@@ -1,6 +1,7 @@
 # Today's Weather
 
 [![CI](https://github.com/Hakku99/weather-today/actions/workflows/ci.yml/badge.svg)](https://github.com/Hakku99/weather-today/actions/workflows/ci.yml)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-ff5e5b?logo=ko-fi&logoColor=white)](https://ko-fi.com/hakku99)
 
 A late-night TV weather studio in pixel art. Search a city, and the big screen shows its weather, 5-day forecast and every hour of it while the windows, the presenter and even her hair clip change with it.
 

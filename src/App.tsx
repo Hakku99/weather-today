@@ -84,8 +84,12 @@ export default function App({ service = weatherService }: { service?: WeatherSer
         </Studio>
         <SearchHistory records={history.records} loading={search.loading} replayId={search.state.replayId} language={language} t={t}
           input={input} onReplay={(event) => search.show(event.location, event.id)} onDelete={history.remove} isFavorite={isFavorite} onFavorite={toggle} />
-        <footer className="mt-6 text-sm">
-          {t('Weather data ©')} <a className="underline" href="https://openweathermap.org/">OpenWeather</a>, <a className="underline" href="https://open-meteo.com/">Open-Meteo</a>
+        <footer className="mt-6 flex flex-wrap justify-between gap-x-6 gap-y-2 text-sm">
+          <p>{t('Weather data ©')} <a className="underline" href="https://openweathermap.org/">OpenWeather</a>, <a className="underline" href="https://open-meteo.com/">Open-Meteo</a></p>
+          <p className="flex gap-4">
+            <a className="underline" href="https://github.com/Hakku99/weather-today" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a className="underline" href="https://ko-fi.com/hakku99" target="_blank" rel="noopener noreferrer">{t('Buy me a coffee')}</a>
+          </p>
         </footer>
       </div>
     </main>

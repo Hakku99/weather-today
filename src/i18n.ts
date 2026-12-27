@@ -53,6 +53,7 @@ export const zh: Record<string, string> = {
   'Next day': '下一天',
   'Choose a location': '选择地点',
   'Weather data ©': '天气数据 ©',
+  'Buy me a coffee': '请我喝咖啡',
 
   // What the presenter says
   'Welcome! Which city shall we look at?': '欢迎收看！想看哪个城市的天气？',
