@@ -147,10 +147,10 @@ export function playAmbience(ctx: BaseAudioContext, out: AudioNode, ambience: Ex
     sway(filter.frequency, .11, 190)
     sway(gain.gain, .07, .08)
   } else if (ambience === 'breeze') {
-    // Wide and steady: a narrow band that moves would howl like the wind.
-    const { gain } = loop(noise, .07, ['lowpass', 600], ['highpass', 80])
-    loop(noise, .006, ['highpass', 1500], ['lowpass', 5000])
-    sway(gain.gain, .04, .008)
+    // Barely there: it comes and goes, but a narrow band that moves would howl like the wind.
+    const { gain } = loop(noise, .035, ['lowpass', 450], ['highpass', 80])
+    loop(noise, .002, ['highpass', 1500], ['lowpass', 4000])
+    sway(gain.gain, .04, .02)
   } else if (ambience === 'birds') {
     loop(voices(ctx, 24, birdCalls(24), false), .055)
     loop(noise, .02, ['bandpass', 500])
