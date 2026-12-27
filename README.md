@@ -93,7 +93,7 @@ tests/           Proxy tests and Playwright end-to-end tests
 
 ## Credits
 
-Weather data © [OpenWeather](https://openweathermap.org/) and [Open-Meteo](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The pixel font is [Fusion Pixel](https://github.com/TakWolf/fusion-pixel-font), under the [OFL-1.1 license](public/fonts/fusion-pixel-OFL.txt). The studio and presenter art was generated with a local image model, then cleaned up, recoloured and animated with scripts.
+Weather data © [OpenWeather](https://openweathermap.org/) and [Open-Meteo](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The pixel font is [Fusion Pixel](https://github.com/TakWolf/fusion-pixel-font), under the [OFL-1.1 license](public/fonts/fusion-pixel-OFL.txt). The studio and presenter art was generated with a local image model, then cleaned up, recoloured and animated with scripts. See [how the art was made](docs/art.md).
 
 ## License
 
