@@ -16,6 +16,7 @@ A late-night TV weather studio in pixel art. Search a city, and the big screen s
 ## Highlights
 
 - **Weather you can see.** Rain, snow, fog, lightning, sun and moon are drawn live on a canvas, behind and in front of the window glass. The sky follows the real sunrise and sunset at the searched city, with a half-hour twilight.
+- **Weather you can hear, if you like.** One button turns on soft rain, thunder in step with the lightning, wind, a breeze, birds or crickets. It is off by default and falls silent in a hidden tab.
 - **Real HTML on the screen.** The canvas is only the scenery. Every number and button is accessible HTML, laid over the studio on wide screens and below it on phones.
 - **One click to your own weather.** "Use my location" asks the browser, then falls back to the approximate position of the IP address. Favorites are one click away on the next visit.
 - **English and Chinese.** Both the interface and the city search, such as `吉隆坡, 马来西亚`.
@@ -60,8 +61,8 @@ Browser ── /api/openweather?q=…        ──▶ Vercel Function ──▶
 
 ```text
 api/             Server-side proxy for OpenWeather and Open-Meteo
-src/studio/      Canvas studio: presenter animation, sky, lightning, art
-src/hooks/       Search lifecycle, history persistence, theme, language
+src/studio/      Canvas studio: presenter animation, sky, lightning, sound, art
+src/hooks/       Search lifecycle, history persistence, theme, language, sound
 src/services/    API client and user-facing errors
 src/helpers/     Query parsing, response validation, forecast days, history storage
 src/components/  UI
@@ -77,6 +78,7 @@ tests/           Proxy tests and Playwright end-to-end tests
 - **Geocode first, then query by coordinates.** City names are ambiguous, so the user picks a match, and history can repeat the exact location. Each place keeps one record, with its latest visit.
 - **Local storage instead of accounts.** History is personal and small; a database would add cost without helping the user. It does not sync between devices.
 - **One sprite, many poses.** Every presenter frame is assembled from the same master sprite, so her face never changes between poses. Hair clips are a separate layer that follows her head.
+- **Sound without audio files.** Everything is synthesised with the Web Audio API, so there is nothing to download or license.
 - **No state, UI, animation or translation library.** One page with a few hooks does not need them.
 - **Location stays private.** Coordinates are rounded to about one kilometre before they leave the browser, and only the city is saved. Refusing the browser's question is respected: the IP address is then not used either.
 

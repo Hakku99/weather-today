@@ -53,10 +53,10 @@ function drawCloud(ctx: CanvasRenderingContext2D, x: number, y: number, scale: n
   for (const [dx, dy, r] of puffs) disc(ctx, x + dx * scale, y + dy * scale - 1, Math.round(r * scale) - 1, light)
 }
 
-// Two quick strikes when a storm appears, then one every 3.5s. Each strike blinks twice,
+// Two quick strikes when a storm appears, then one every 7s. Each strike blinks twice,
 // which stays below the three flashes per second allowed by WCAG 2.3.1.
-const OPENING = [.15, 1.1] as const
-const INTERVAL = 3.5
+export const OPENING = [.15, 1.1] as const
+export const INTERVAL = 7
 const BOLT_X = [82, 470, 14, 506] as const
 export function boltAt(elapsed: number): number | null {
   if (elapsed < OPENING[0]) return null

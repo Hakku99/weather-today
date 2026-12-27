@@ -25,6 +25,9 @@ export const zh: Record<string, string> = {
   'Show weather for {place}': '查看 {place} 的天气',
   'Favorites could not be saved. They will last for this session only.': '无法保存收藏，仅本次有效。',
   'Toggle dark mode': '切换深色模式',
+  'Weather sounds': '天气音效',
+  'Turn weather sounds on': '打开天气音效',
+  'Turn weather sounds off': '关闭天气音效',
   'Switch to dark theme': '切换到深色界面',
   'Switch to light theme': '切换到浅色界面',
 
@@ -106,6 +109,7 @@ export const zh: Record<string, string> = {
   'Saving history changes. Keep this page open until saving finishes.': '正在保存搜索记录，完成前请不要关闭页面。',
   'Some saved history could not be restored. Weather search is still available.': '部分搜索记录无法恢复，仍可正常搜索天气。',
   'Theme preference could not be saved. It will apply for this session only.': '无法保存主题设置，仅本次有效。',
+  'Sound preference could not be saved. It will apply for this session only.': '无法保存音效设置，仅本次有效。',
 }
 
 export type Translate = (phrase: string, values?: Record<string, string>) => string

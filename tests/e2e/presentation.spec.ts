@@ -158,6 +158,8 @@ test('without a signal her eyes turn into spirals, also after a jump, until the 
     return seen.size
   }
   await expect.poll(async () => { await page.clock.fastForward(100); return brightness(page, 0, 0, 544, 312) }).toBeGreaterThan(30)
+  // From here only the test moves the clock, which spares slow browsers most of the drawing.
+  await page.clock.pauseAt(new Date('2026-10-05T04:00:30Z'))
   expect(await looks()).toBe(1)
   await page.getByRole('textbox').fill('Johor, MY')
   await page.getByRole('textbox').press('Enter')
@@ -171,6 +173,45 @@ test('without a signal her eyes turn into spirals, also after a jump, until the 
   await expect(board(page)).toHaveAttribute('data-phase', 'success')
   await page.clock.fastForward(4000)
   expect(await looks()).toBe(1)
+})
+
+test('plays the weather only on request, and waits for a click after a reload', async ({ page }) => {
+  // Listens in on whatever the page sends to the speakers.
+  await page.addInitScript(() => {
+    const heard = window as unknown as { loudness: () => number }
+    heard.loudness = () => 0
+    if (!window.AudioContext) return
+    const connect = AudioNode.prototype.connect as (this: AudioNode, to: AudioNode) => AudioNode
+    AudioNode.prototype.connect = function (this: AudioNode, to: AudioNode) {
+      if (to === this.context.destination) {
+        const meter = this.context.createAnalyser()
+        connect.call(this, meter)
+        heard.loudness = () => {
+          const wave = new Float32Array(meter.fftSize)
+          if (this.context.state === 'running') meter.getFloatTimeDomainData(wave)
+          return Math.max(...wave)
+        }
+      }
+      return connect.call(this, to)
+    } as typeof AudioNode.prototype.connect
+  })
+  await mockWeather(page, johor, 'Rain')
+  await page.goto('/')
+  test.skip(await page.evaluate(() => !window.AudioContext), 'Playwright has no Web Audio in this browser')
+  const loudness = () => page.evaluate(() => (window as unknown as { loudness: () => number }).loudness())
+  const button = page.getByRole('button', { name: 'Weather sounds' })
+  await search(page)
+  expect(await loudness()).toBe(0)
+  await button.click()
+  await expect.poll(loudness).toBeGreaterThan(.01)
+  await button.click()
+  await expect.poll(loudness).toBe(0)
+  await button.click()
+  await page.reload()
+  await expect(button).toHaveAttribute('aria-pressed', 'true')
+  expect(await loudness()).toBe(0)
+  await search(page)
+  await expect.poll(loudness).toBeGreaterThan(.01)
 })
 
 test('switching to the hours and back moves nothing else', async ({ page }) => {

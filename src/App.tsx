@@ -11,12 +11,15 @@ import { useFavorites } from './hooks/useFavorites'
 import { useHistory } from './hooks/useHistory'
 import { useMinute } from './hooks/useMinute'
 import { useLanguage } from './hooks/useLanguage'
+import { useSound } from './hooks/useSound'
 import { useTheme } from './hooks/useTheme'
 import { useWeatherSearch } from './hooks/useWeatherSearch'
 import { placeName } from './i18n'
 import { weatherService, type WeatherService } from './services/weather'
 import { adviceFor } from './studio/lines'
 import type { Action } from './studio/presenter'
+import { ambienceOf } from './studio/sound'
+import type { Screen } from './studio/stage'
 import type { Weather } from './types/weather'
 import './styles/app.css'
 
@@ -41,10 +44,13 @@ export default function App({ service = weatherService }: { service?: WeatherSer
   const selected = picked.weather === weather ? picked.index : 0
   const day = weather?.days[selected]
 
+  const screen: Screen = phase === 'loading' ? 'static' : phase === 'error' ? 'bars' : 'data'
+  const cue = day ?? phase
   // The sky follows the clock: at the shown city, or where the visitor is until there is one.
   const now = useMinute()
   const utcOffset = weather ? weather.utcOffset ?? 0 : -60 * new Date(now * 1000).getTimezoneOffset()
   const night = nightAmount(now, weather?.sun ?? ordinaryDay(utcOffset))
+  const sound = useSound(ambienceOf(screen, day?.sky, night), cue)
   const dark = theme === 'dark'
   const nextTheme = dark ? 'light' : 'dark'
   const words = place ? { ...values, place: placeName(place, language) } : values
@@ -55,7 +61,7 @@ export default function App({ service = weatherService }: { service?: WeatherSer
         <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
           <h1 className="flex min-h-12 items-center text-2xl max-md:order-1">{t("Today's Weather")}</h1>
           <SearchForm value={search.input} feedback={t(message, words)} announcement={t(announcement, words)}
-            warnings={[history.warning, favoritesWarning, warning].filter(Boolean).map(text => t(text))}
+            warnings={[history.warning, favoritesWarning, warning, sound.warning].filter(Boolean).map(text => t(text))}
             invalid={search.state.invalid} loading={search.loading} searching={search.loading && search.state.replayId === null && !search.state.locating}
             locating={search.state.locating}
             input={input} clearButton={clearButton} t={t}
@@ -69,18 +75,20 @@ export default function App({ service = weatherService }: { service?: WeatherSer
           </div>
         </div>
         <Favorites favorites={favorites} loading={search.loading} onShow={location => search.show(location)} onRemove={toggle} language={language} t={t} />
-        <Studio t={t} action={REACTIONS[phase]} cue={day ?? phase}
+        <Studio t={t} action={REACTIONS[phase]} cue={cue}
           scene={{
             sky: day?.sky ?? 'clear', night, dark, headline: day ? formatTemperature(day.temperature) : null,
-            screen: phase === 'loading' ? 'static' : phase === 'error' ? 'bars' : 'data',
+            screen,
           }}>
           <WeatherBoard phase={phase} weather={weather} selected={selected} candidates={search.state.candidates} language={language} t={t}
             favorite={weather !== null && isFavorite(weather.location)} onFavorite={() => { if (weather) toggle(weather.location) }}
             onSelect={(index) => setPicked({ weather, index })}
             onChoose={(location) => { if (search.select(location)) clearButton.current?.focus() }} />
-          <p className="border-frame bg-caption px-4 py-2 text-lg text-caption-ink max-md:border-t-4 md:absolute md:bottom-[3%] md:left-[21%] md:max-w-[46%] md:border-3">
+          <p className="border-frame bg-caption px-4 py-2 text-lg text-caption-ink max-md:flex max-md:min-h-17 max-md:items-center max-md:border-t-4 max-md:pr-18 md:absolute md:bottom-[3%] md:left-[21%] md:max-w-[46%] md:border-3">
             {t(day ? adviceFor(day) : phase === 'success' ? LINES.idle : LINES[phase])}
           </p>
+          <button type="button" className="key absolute right-2 bottom-2 px-0" aria-label={t('Weather sounds')} aria-pressed={sound.on}
+            title={t(sound.on ? 'Turn weather sounds off' : 'Turn weather sounds on')} onClick={sound.toggle}><PixelIcon name={sound.on ? 'sound' : 'muted'} /></button>
         </Studio>
         <SearchHistory records={history.records} loading={search.loading} replayId={search.state.replayId} language={language} t={t}
           input={input} onReplay={(event) => search.show(event.location, event.id)} onDelete={history.remove} isFavorite={isFavorite} onFavorite={toggle} />

@@ -13,9 +13,9 @@ describe('lightning', () => {
     }
     return starts
   }
-  it('strikes twice at once, then every 3.5 seconds', () => {
-    const starts = strikes(12)
-    expect(starts.filter((start, i) => i === 0 || start - starts[i - 1]! > .5)).toEqual([.2, 1.1, 4.6, 8.1, 11.6])
+  it('strikes twice at once, then every 7 seconds', () => {
+    const starts = strikes(23)
+    expect(starts.filter((start, i) => i === 0 || start - starts[i - 1]! > .5)).toEqual([.2, 1.1, 8.1, 15.1, 22.1])
   })
   it('never flashes more than three times in any second', () => {
     const starts = strikes(30)
