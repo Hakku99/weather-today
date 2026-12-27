@@ -353,6 +353,20 @@ test('theme preference corruption and write denial keep controls usable', async 
   await expect(page.getByRole('status')).toContainText('Theme preference could not be saved')
 })
 
+test('the page backdrop moves by default, holds still when motion is reduced, and never widens the page', async ({ page }) => {
+  await page.goto('/')
+  const animations = () => page.evaluate(() => ['::before', '::after']
+    .map(part => getComputedStyle(document.querySelector('main')!, part).animationName).filter(name => name !== 'none'))
+  for (const [theme, moving] of [['light', ['drift']], ['dark', ['twinkle', 'twinkle']]] as const) {
+    if (theme === 'dark') await page.getByRole('button', { name: 'Toggle dark mode' }).click()
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    expect(await animations()).toEqual(moving)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    expect(await animations()).toEqual([])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  }
+})
+
 test('text meets WCAG AA contrast in both themes', async ({ page }) => {
   await page.goto('/')
   for (const theme of ['light', 'dark']) {
@@ -368,7 +382,7 @@ test('text meets WCAG AA contrast in both themes', async ({ page }) => {
         const [r, g, b] = channels.map(value => value / 255).map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
         return .2126 * r! + .7152 * g! + .0722 * b!
       }
-      return [['--page-ink', '--page'], ['--ink', '--panel'], ['--soft', '--panel'], ['--ink', '--chosen'], ['--soft', '--chosen']].map(([text, back]) => {
+      return [['--page-ink', '--page'], ['--page-ink', '--backdrop'], ['--ink', '--panel'], ['--soft', '--panel'], ['--ink', '--chosen'], ['--soft', '--chosen']].map(([text, back]) => {
         const [light, dark] = [luminance(text!), luminance(back!)].sort((a, b) => b - a)
         return { text, back, ratio: (light! + .05) / (dark! + .05) }
       })

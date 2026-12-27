@@ -33,6 +33,7 @@ main {
   --line: #9db6e6;
   --chosen: #ffffff;
   --star: #a85a00;
+  --backdrop: #b3c6ea;
   /* As large as possible while the whole studio stays in view. */
   --studio-width: min(1360px, max(46rem, calc((100svh - var(--around-studio, 9rem)) * 544 / 312)));
   color-scheme: light;
@@ -51,8 +52,27 @@ main[data-theme='dark'] {
   --line: #5a69b4;
   --chosen: #2c3a80;
   --star: #ffd65c;
+  --backdrop: #5a69b4;
   color-scheme: dark;
 }
+
+/* Behind everything: slow pixel clouds in the light theme, faint stars in the dark one.
+   Page text sits on it, so --backdrop must keep AA contrast with --page-ink. One art pixel is 4px. */
+main { isolation: isolate; }
+main::before, main[data-theme='dark']::after {
+  content: '';
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  background: var(--backdrop);
+  mask: url('../studio/art/page-clouds.svg') 0 0 / 1280px 960px;
+}
+main::before { left: -1280px; animation: drift 160s steps(320) infinite; }
+main[data-theme='dark']::before { left: 0; mask-image: url('../studio/art/page-stars.svg'); animation: twinkle 7s steps(4) infinite; }
+/* The same stars, shifted and on another rhythm. */
+main[data-theme='dark']::after { mask-image: url('../studio/art/page-stars.svg'); mask-position: 520px 380px; animation: twinkle 11s steps(4) -4s infinite; }
+@keyframes drift { to { transform: translateX(1280px); } }
+@keyframes twinkle { 50% { opacity: .3; } }
 
 @layer base {
   body { margin: 0; }
@@ -95,4 +115,5 @@ main[data-theme='dark'] {
 @media (prefers-reduced-motion: reduce) {
   .animate-spin { animation: none; }
   main { transition: none; }
+  main::before, main[data-theme='dark']::before, main[data-theme='dark']::after { animation: none; }
 }
