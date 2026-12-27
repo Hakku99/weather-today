@@ -197,11 +197,19 @@ test('plays the weather only on request, and waits for a click after a reload', 
   })
   await mockWeather(page, johor, 'Rain')
   await page.goto('/')
-  test.skip(await page.evaluate(() => !window.AudioContext), 'Playwright has no Web Audio in this browser')
   const loudness = () => page.evaluate(() => (window as unknown as { loudness: () => number }).loudness())
   const button = page.getByRole('button', { name: 'Weather sounds' })
   await search(page)
   expect(await loudness()).toBe(0)
+  // WebKit on Windows has no Web Audio, and Firefox plays nothing on a machine without a sound card, such as a CI runner.
+  test.skip(!await page.evaluate(async () => {
+    if (!window.AudioContext) return false
+    const probe = new AudioContext()
+    for (let i = 0; i < 20 && !probe.currentTime; i++) await new Promise(done => setTimeout(done, 100))
+    const plays = probe.currentTime > 0
+    void probe.close()
+    return plays
+  }), 'This browser cannot play sound here')
   await button.click()
   await expect.poll(loudness).toBeGreaterThan(.01)
   await button.click()
