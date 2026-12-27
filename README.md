@@ -8,9 +8,9 @@ A late-night TV weather studio in pixel art. Search a city, and the big screen s
 
 ![The studio at night during a thunderstorm in Kuala Lumpur](docs/night.png)
 
-| At noon | On a phone |
+| Hour by hour, at noon | On a phone |
 | --- | --- |
-| ![The studio on a sunny day](docs/day.png) | <img src="docs/phone.png" alt="The phone layout, with the data below the studio" width="240"> |
+| ![The hourly forecast on a sunny day](docs/day.png) | <img src="docs/phone.png" alt="The phone layout, with the data below the studio" width="240"> |
 
 ## Highlights
 
