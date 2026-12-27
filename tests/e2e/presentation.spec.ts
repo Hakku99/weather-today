@@ -454,6 +454,7 @@ test('theme preference corruption and write denial keep controls usable', async 
 
 test('the page backdrop moves by default, holds still when motion is reduced, and never widens the page', async ({ page }) => {
   await page.goto('/')
+  await expect(page.getByRole('main')).toBeVisible()
   const animations = () => page.evaluate(() => ['::before', '::after']
     .map(part => getComputedStyle(document.querySelector('main')!, part).animationName).filter(name => name !== 'none'))
   for (const [theme, moving] of [['light', ['drift']], ['dark', ['twinkle', 'twinkle']]] as const) {
