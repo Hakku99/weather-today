@@ -8,7 +8,7 @@ import skylineDay from './art/skyline-day.png'
 import skylineNight from './art/skyline-night.png'
 import studioDay from './art/studio-day.png'
 import studioNight from './art/studio-night.png'
-import { CLIP, CLIPS, FRAME, frameIndex, headOffset, isOver, isPastime, onSpiral, pastimeDelay, pickPastime, poseAt, SPIRAL, type Action, type Frame, type Pastime } from './presenter'
+import { CLIP, CLIPS, FRAME, frameIndex, headOffset, isOver, isPastime, onSpiral, pastimeDelay, pickPastime, poseAt, SPIRAL, weatherPastime, type Action, type Frame, type Pastime } from './presenter'
 import { boltAt, drawGlass, drawSky, HEIGHT, WIDTH } from './sky'
 
 export type Screen = 'data' | 'static' | 'bars'
@@ -33,6 +33,8 @@ const SCREEN = { x: 128, y: 34, width: 302, height: 176 }
 const PRESENTER = { x: 428, y: 277 }
 const CAMERAS = [{ x: 78, y: 196, flip: 1 }, { x: 492, y: 200, flip: -1 }] as const
 const NAP_AFTER = 45
+/** How often a strike of lightning makes her cover her ears. */
+const FLINCH_CHANCE = .4
 const FALLING: ReadonlySet<Sky> = new Set(['rain', 'thunder', 'snow'])
 const DIM: Partial<Record<Sky, number>> = { rain: .07, thunder: .13, mist: .03, snow: .02 }
 /** Grey snow for the loading screen, as RGB. */
@@ -78,6 +80,7 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
   let clipStart = -Infinity
   let lastActive = seconds()
   let lastPastime: Pastime | null = null
+  let lastStrike = -Infinity
   let nextPastime = lastActive + pastimeDelay(Math.random())
   let request = 0
   let lastFrame = -Infinity
@@ -175,6 +178,45 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
     }
   }
 
+  /** She breathes for a while before the next pastime. */
+  function rest(from: number) {
+    nextPastime = from + pastimeDelay(Math.random())
+  }
+
+  /** What the weather pastimes need around her: drops on her palm, glints of sun, or her breath. */
+  function drawWeatherProps(elapsed: number) {
+    const { x, y } = PRESENTER
+    if (action === 'catchRain' && elapsed > .5) {
+      for (let i = 0; i < 2; i++) {
+        const p = (elapsed / .7 + i / 2) % 1
+        const left = x + 41 + i * 6
+        if (p < .8) drawSymbol('#7cc4ff', left, Math.round(y - 126 + p * 52), [[2, 0, 1, 2], [1, 2, 3, 1], [0, 3, 5, 3], [1, 6, 3, 1]])
+        else drawSymbol('#c4e6ff', left - 1, y - 80, [[0, 0, 2, 2], [5, 0, 2, 2]])
+      }
+    }
+    if (action === 'shadeEyes') {
+      for (let i = 0; i < 3; i++) {
+        const p = (elapsed / 1.2 + i / 3) % 1
+        const arm = p < .25 || p > .75 ? 1 : 2
+        drawSymbol('#ffe07a', x + [50, 60, 47][i]!, y - [128, 112, 146][i]!, [[-arm, 0, arm * 2 + 1, 1], [0, -arm, 1, arm * 2 + 1]])
+      }
+    }
+    if (action === 'warmHands') {
+      const p = elapsed / 1.5 % 1
+      const size = 4 + Math.floor(p * 4)
+      ctx!.globalAlpha = 1 - p * p
+      ctx!.fillStyle = '#f4fbff'
+      // Down on her hands, where it spreads to both sides.
+      for (const side of [-1, 0, 1]) {
+        const left = Math.round(x + 1 + side * (2 + p * 9) - size / 2)
+        const top = Math.round(y - 85 + p * 9 - (side ? 0 : 1))
+        ctx!.fillRect(left + 1, top, size - 2, size)
+        ctx!.fillRect(left, top + 1, size, size - 2)
+      }
+      ctx!.globalAlpha = 1
+    }
+  }
+
   /** Two notes at a time drift up beside her, in turn a quaver and a pair. */
   function drawNotes(elapsed: number) {
     for (let i = 0; i < 3; i++) {
@@ -216,6 +258,7 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
     }
     if (action === 'dizzy') drawConfusion(headX, headY, clock, true)
     if (action === 'hum' && !motion.matches) drawNotes(now - actionStart)
+    if (!motion.matches) drawWeatherProps(now - actionStart)
     drawExtras(frame, lift, now)
   }
 
@@ -271,10 +314,25 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
     const clock = still ? 1 : now
     night = still || Math.abs(scene.night - night) < .01 ? scene.night : night + (scene.night - night) * .07
     // Without a signal she stays dizzy, also after a jump.
-    if (isOver(action, now - actionStart)) { action = scene.screen === 'bars' ? 'dizzy' : 'idle'; actionStart = now; nextPastime = now + pastimeDelay(Math.random()) }
+    if (isOver(action, now - actionStart)) {
+      // Lightning strikes more often than she rests, so flinching must not put off the other pastimes.
+      if (action !== 'flinch') rest(now)
+      action = scene.screen === 'bars' ? 'dizzy' : 'idle'
+      actionStart = now
+    }
+    const bolt = scene.sky === 'thunder' && !still ? boltAt(now - clipStart) : null
+    // A strike blinks twice within half a second, but she decides only once. It can wake her, but never breaks off an answer to the visitor.
+    if (bolt !== null && now - lastStrike > .5) {
+      lastStrike = now
+      if ((action === 'idle' || action === 'nap' || isPastime(action)) && Math.random() < FLINCH_CHANCE) {
+        if (isPastime(action)) rest(now)
+        action = 'flinch'
+        actionStart = now
+      }
+    }
     if (action === 'idle' && !still && now - lastActive > NAP_AFTER) { action = 'nap'; actionStart = now }
     if (action === 'idle' && !still && now >= nextPastime) {
-      action = lastPastime = pickPastime(lastPastime, now - lastActive, Math.random())
+      action = lastPastime = pickPastime(lastPastime, now - lastActive, Math.random(), weatherPastime(scene.sky, scene.night))
       actionStart = now
     }
 
@@ -287,7 +345,7 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
       drawn = { scene, night, tick }
     }
     // Only falling rain and snow need the glass in every frame.
-    if (stale || FALLING.has(scene.sky)) drawWindows(art, clock, scene.sky === 'thunder' && !still ? boltAt(now - clipStart) : null)
+    if (stale || FALLING.has(scene.sky)) drawWindows(art, clock, bolt)
     ctx!.drawImage(backCtx!.canvas, 0, 0)
     ctx!.drawImage(glassCtx!.canvas, 0, 0)
     ctx!.fillStyle = `rgb(29 42 92 / ${(DIM[scene.sky] ?? 0) * (1 - night * .5) * 100}%)`
@@ -305,7 +363,7 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
     lastActive = seconds()
     if (action === 'nap' || isPastime(action)) {
       action = 'idle'
-      nextPastime = lastActive + pastimeDelay(Math.random())
+      rest(lastActive)
       schedule()
     }
   }
@@ -318,7 +376,7 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
     action = next
     actionStart = seconds()
     lastActive = actionStart
-    nextPastime = actionStart + pastimeDelay(Math.random())
+    rest(actionStart)
     // Showing a forecast replays the clip change, and with it the opening lightning.
     if (next === 'show') clipStart = actionStart
     schedule()
