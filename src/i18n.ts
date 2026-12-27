@@ -47,6 +47,10 @@ export const zh: Record<string, string> = {
   'N/A': '无数据',
   'Forecast': '天气预报',
   'Today': '今天',
+  'Hourly': '每小时',
+  'Back': '返回',
+  'Hourly forecast': '每小时预报',
+  'Next day': '下一天',
   'Choose a location': '选择地点',
   'Weather data ©': '天气数据 ©',
 
@@ -64,7 +68,7 @@ export const zh: Record<string, string> = {
   'Clear skies. A good day to go outside.': '天气晴朗，适合出门走走。',
   'Cloudy but calm. A light jacket is enough.': '多云但平静，带件薄外套就好。',
 
-  // Weather categories used by OpenWeather
+  // Weather categories, as named by OpenWeather
   'Clear': '晴', 'Clouds': '多云', 'Rain': '雨', 'Drizzle': '毛毛雨', 'Thunderstorm': '雷雨', 'Snow': '雪',
   'Mist': '薄雾', 'Fog': '雾', 'Haze': '霾', 'Smoke': '烟雾', 'Dust': '浮尘', 'Sand': '沙尘', 'Ash': '火山灰',
   'Squall': '狂风', 'Tornado': '龙卷风',

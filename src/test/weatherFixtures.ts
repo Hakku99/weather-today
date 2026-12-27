@@ -11,17 +11,19 @@ export const locationPayload = (location: Location) => ({
   name: location.city, country: location.countryCode, state: location.state, lat: location.latitude, lon: location.longitude,
 })
 const OBSERVED = 1_791_000_000 // Saturday 2026-10-03, 12:00 in Johor Bahru.
-/** Five days of 3-hour steps: a cloudy start, then rain, thunder, sun and mist. */
-export const fullForecast = () => ({
-  list: Array.from({ length: 40 }, (_, step) => {
-    const day = Math.floor((step * 3 + 12) / 24)
-    return {
-      dt: OBSERVED + step * 10_800, pop: day * .2, wind: { speed: 3 + day },
-      main: { temp: 27 - day, feels_like: 29 - day, temp_min: 25 - day, temp_max: 29 - day, humidity: 80 },
-      weather: [{ main: ['Clouds', 'Rain', 'Thunderstorm', 'Clear', 'Haze'][day] ?? 'Clear' }],
-    }
-  }),
-})
+/** Five days of hours from midnight: clouds, then rain, thunder, sun and fog. Warmest at 15:00, coolest at 22:00. */
+export const fullForecast = () => {
+  const hours = Array.from({ length: 120 }, (_, step) => ({ day: Math.floor(step / 24), hour: step % 24, time: OBSERVED + (step - 12) * 3_600 }))
+  return { hourly: {
+    time: hours.map(({ time }) => time),
+    temperature_2m: hours.map(({ day, hour }) => 27 - day + (hour === 15 ? 2 : hour === 22 ? -2 : 0)),
+    apparent_temperature: hours.map(({ day }) => 29 - day),
+    relative_humidity_2m: hours.map(() => 80),
+    precipitation_probability: hours.map(({ day }) => day * 20),
+    weather_code: hours.map(({ day }) => [3, 61, 95, 0, 45][day]),
+    wind_speed_10m: hours.map(({ day }) => 3 + day),
+  } }
+}
 export const fullWeather = () => ({
   main: { temp: 28.6, feels_like: 32.4, temp_min: 26.2, temp_max: 30.1, humidity: 82 },
   wind: { speed: 4.1 },

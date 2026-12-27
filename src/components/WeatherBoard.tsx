@@ -1,12 +1,13 @@
-import { useId, type CSSProperties, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { placeName, type Language, type Translate } from '../i18n'
+import { nightAmount, ordinaryDay } from '../helpers/daylight'
 import { formatClock } from '../helpers/weatherData'
 import PixelIcon from './PixelIcon'
 import { CLIPS } from '../studio/presenter'
 import clips from '../studio/art/hair-clips.png'
-import type { Day, Location, Sky, Weather } from '../types/weather'
+import type { Day, Hour, Location, Sky, Weather } from '../types/weather'
 
-const clipStyle = (sky: Sky): CSSProperties => ({
+const clipStyle = (sky: Sky | 'moon'): CSSProperties => ({
   backgroundImage: `url(${clips})`, backgroundPosition: `${CLIPS.indexOf(sky) / (CLIPS.length - 1) * 100}% 0`,
 })
 const degrees = (value: number | null) => value === null ? '--' : `${Math.round(value)}°`
@@ -20,10 +21,13 @@ type DataProps = { weather: Weather; selected: number; onSelect: (index: number)
 
 function WeatherData({ weather, selected, onSelect, favorite, onFavorite, language, t }: DataProps) {
   const observationId = useId()
+  // A new search unmounts the data, so every result starts with the overview.
+  const [hourly, setHourly] = useState(false)
   const day = weather.days[selected] ?? weather.days[0]
   const isToday = day === weather.days[0]
   const { observation, sun, utcOffset } = weather
   const place = placeName(weather.location, language)
+  const showSun = sun !== null && utcOffset !== null
   const orMissing = (value: number | null, unit: string) => value === null ? t('N/A') : `${Math.round(value)}${unit}`
 
   return (
@@ -44,31 +48,48 @@ function WeatherData({ weather, selected, onSelect, favorite, onFavorite, langua
           <PixelIcon name={favorite ? 'starred' : 'star'} />{t('Favorite')}
         </button>
       </header>
-      <div className="beside-presenter grid grid-cols-[1fr_auto] items-center gap-x-[1.2em] gap-y-[.6em] py-[.5em] max-[22rem]:grid-cols-1 md:flex-1 md:content-evenly">
-        <div className="flex min-w-0 items-center gap-x-[.8em]">
-          <p className="text-[3.4em] leading-none max-[22rem]:text-[2.4em]">{Math.round(day.temperature)}°<span className="align-top text-[.45em]">C</span></p>
-          <div>
-            <p className="text-[1.33em]">{t(day.category)}</p>
-            <p className="text-soft">
-              <span className="whitespace-nowrap">{t('High')} <span>{orMissing(day.maximum, '°')}</span></span>{' '}
-              <span className="whitespace-nowrap">{t('Low')} <span>{orMissing(day.minimum, '°')}</span></span>
-            </p>
-          </div>
-        </div>
-        <dl className="grid grid-cols-[1fr_auto] gap-x-[.8em] gap-y-[.15em]">
-          {([['Feels like', orMissing(day.feelsLike, '°')], ['Humidity', orMissing(day.humidity, '%')],
-            ['Wind', orMissing(day.wind, ' m/s')], ['Rain chance', orMissing(day.rainChance, '%')]] as const).map(([label, value]) => (
-            <div key={label} className="contents"><dt className="text-soft">{t(label)}</dt><dd className="text-right">{value}</dd></div>
-          ))}
-        </dl>
-        {sun && utcOffset !== null && (
-          <dl className="col-span-full flex flex-wrap justify-between gap-x-[1em] border-t-2 border-line pt-[.6em]">
-            {([['Sunrise', sun.sunrise], ['Sunset', sun.sunset]] as const).map(([label, time]) => (
-              <div key={label} className="flex gap-x-[.6em]">
-                <dt className="text-soft">{t(label)}</dt><dd className="whitespace-nowrap">{formatClock(time, utcOffset)}</dd>
+      <div className="beside-presenter flex flex-col gap-y-[.6em] py-[.5em] md:flex-1">
+        {/* Both views share one cell, so switching never moves the row below. */}
+        <div className="grid grow grid-cols-[minmax(0,1fr)] items-center *:[grid-area:1/1] max-md:min-h-[7.2em]">
+          <div style={{ visibility: hourly ? 'hidden' : undefined }} className="grid grid-cols-[1fr_auto] items-center gap-x-[1.2em] gap-y-[.6em] max-[22rem]:grid-cols-1">
+            <div className="flex min-w-0 items-center gap-x-[.8em] max-md:flex-wrap">
+              <p className="text-[3.4em] leading-none max-[22rem]:text-[2.4em]">{Math.round(day.temperature)}°<span className="align-top text-[.45em]">C</span></p>
+              <div>
+                <p className="text-[1.33em]">{t(day.category)}</p>
+                <p className="text-soft">
+                  <span className="whitespace-nowrap">{t('High')} <span>{orMissing(day.maximum, '°')}</span></span>{' '}
+                  <span className="whitespace-nowrap">{t('Low')} <span>{orMissing(day.minimum, '°')}</span></span>
+                </p>
               </div>
-            ))}
-          </dl>
+            </div>
+            <dl className="grid grid-cols-[1fr_auto] gap-x-[.8em] gap-y-[.15em]">
+              {([['Feels like', orMissing(day.feelsLike, '°')], ['Humidity', orMissing(day.humidity, '%')],
+                ['Wind', orMissing(day.wind, ' m/s')], ['Rain chance', orMissing(day.rainChance, '%')]] as const).map(([label, value]) => (
+                <div key={label} className="contents"><dt className="text-soft">{t(label)}</dt><dd className="text-right">{value}</dd></div>
+              ))}
+            </dl>
+          </div>
+          {hourly && <HourList hours={day.hours} weather={weather} t={t}
+            onNext={selected < weather.days.length - 1 ? () => onSelect(selected + 1) : undefined} />}
+        </div>
+        {(showSun || day.hours.length > 0) && (
+          <div className="flex flex-wrap items-center gap-x-[1.2em] gap-y-[.6em] border-t-2 border-line pt-[.6em]">
+            {showSun && (
+              <dl className="flex flex-wrap gap-x-[1.2em] max-md:grow max-md:justify-between">
+                {([['Sunrise', sun.sunrise], ['Sunset', sun.sunset]] as const).map(([label, time]) => (
+                  <div key={label} className="flex gap-x-[.6em]">
+                    <dt className="text-soft">{t(label)}</dt><dd className="whitespace-nowrap">{formatClock(time, utcOffset)}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {day.hours.length > 0 && (
+              <button type="button" onClick={() => setHourly(!hourly)}
+                className="ml-auto cursor-pointer border-2 border-line bg-chosen px-[.6em] hover:border-ink max-md:min-h-11 max-md:w-full">
+                {hourly ? <><span aria-hidden="true">&lt; </span>{t('Back')}</> : <>{t('Hourly')}<span aria-hidden="true"> &gt;</span></>}
+              </button>
+            )}
+          </div>
         )}
       </div>
       <ul aria-label={t('Forecast')} className="beside-presenter grid grid-cols-5 gap-[.3em] max-[22rem]:gap-0 max-[22rem]:text-sm">
@@ -78,6 +99,39 @@ function WeatherData({ weather, selected, onSelect, favorite, onFavorite, langua
         ))}
       </ul>
     </>
+  )
+}
+
+/** One column per hour. It scrolls sideways, also with the arrow keys. */
+function HourList({ hours, weather, onNext, t }: { hours: Hour[]; weather: Weather; onNext: (() => void) | undefined; t: Translate }) {
+  const scroller = useRef<HTMLDivElement>(null)
+  // A newly picked day starts at its first hour.
+  useLayoutEffect(() => { scroller.current!.scrollLeft = 0 }, [hours])
+  const offset = weather.utcOffset ?? 0
+  const sun = weather.sun ?? ordinaryDay(offset)
+  return (
+    <div ref={scroller} role="group" aria-label={t('Hourly forecast')} tabIndex={0} className="hours relative overflow-x-auto overflow-y-hidden">
+      <div className="flex w-max items-center pb-[.15em]">
+        <ol className="flex">
+          {hours.map(({ time, sky, category, temperature, rainChance }) => (
+            <li key={time} className="grid w-[3.4em] justify-items-center">
+              <span className="text-soft">{new Date((time + offset) * 1000).toISOString().slice(11, 16)}</span>
+              <span role="img" aria-label={t(category)} className="aspect-[32/28] w-[2em] md:w-[1.6em] bg-[length:700%_auto] [image-rendering:pixelated]"
+                style={clipStyle(sky === 'clear' && nightAmount(time, sun) > .5 ? 'moon' : sky)} />
+              <span>{degrees(temperature)}</span>
+              <span className="text-soft"><span className="sr-only">{t('Rain chance')} </span>{rainChance === null ? '--' : `${rainChance}%`}</span>
+            </li>
+          ))}
+        </ol>
+        {/* The new day starts out of sight of this button, so the focus moves to its hours. */}
+        {onNext && (
+          <button type="button" onClick={() => { scroller.current?.focus(); onNext() }}
+            className="mx-[.6em] cursor-pointer border-2 border-line bg-chosen px-[.6em] whitespace-nowrap hover:border-ink max-md:min-h-11">
+            {t('Next day')}<span aria-hidden="true"> &gt;</span>
+          </button>
+        )}
+      </div>
+    </div>
   )
 }
 

@@ -85,7 +85,7 @@ export default function App({ service = weatherService }: { service?: WeatherSer
         <SearchHistory records={history.records} loading={search.loading} replayId={search.state.replayId} language={language} t={t}
           input={input} onReplay={(event) => search.show(event.location, event.id)} onDelete={history.remove} isFavorite={isFavorite} onFavorite={toggle} />
         <footer className="mt-6 text-sm">
-          {t('Weather data ©')} <a className="underline" href="https://openweathermap.org/">OpenWeather</a>
+          {t('Weather data ©')} <a className="underline" href="https://openweathermap.org/">OpenWeather</a>, <a className="underline" href="https://open-meteo.com/">Open-Meteo</a>
         </footer>
       </div>
     </main>

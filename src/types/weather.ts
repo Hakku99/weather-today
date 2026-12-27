@@ -11,6 +11,16 @@ export type Location = {
 /** What the studio can draw. Every OpenWeather category maps to one of these. */
 export type Sky = 'clear' | 'clouds' | 'rain' | 'thunder' | 'snow' | 'mist'
 
+export type Hour = {
+  /** Unix seconds. */
+  time: number
+  sky: Sky
+  category: string
+  temperature: number
+  /** Chance of rain or snow, in percent. */
+  rainChance: number | null
+}
+
 /** One column of the forecast. The first one describes today. */
 export type Day = {
   /** Local calendar date at the location, as YYYY-MM-DD. */
@@ -26,6 +36,8 @@ export type Day = {
   wind: number | null
   /** Highest chance of rain or snow, in percent. */
   rainChance: number | null
+  /** The whole local day, or what is left of today. Empty without a forecast. */
+  hours: Hour[]
 }
 
 export type Weather = {

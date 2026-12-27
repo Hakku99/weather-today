@@ -11,6 +11,10 @@ async function mockWeather(page: Page, location: Location = johor, category = 'C
     : { ...fullWeather(), weather: [{ main: category }] } }))
 }
 
+/** Headless Chromium and Firefox hide the scrollbar of the hours, so leave room for one. WebKit draws it. */
+const showScrollbar = (page: Page) => page.context().browser()!.browserType().name() === 'webkit' ? null
+  : page.addStyleTag({ content: '.hours { padding-bottom: 10px; }' })
+
 async function search(page: Page) {
   await page.getByRole('textbox').fill('Johor, MY')
   await page.getByRole('textbox').press('Enter')
@@ -30,28 +34,51 @@ test('keeps all weather data readable at every width, in both languages', async 
   await mockWeather(page, { ...johor, city: 'Llanfairpwllgwyngyll by the sea', cityZh: '克拉斯诺亚尔斯克边疆区新西伯利亚' }, 'Thunderstorm')
   await page.goto('/')
   await search(page)
+  await showScrollbar(page)
   for (const language of ['en', 'zh-CN']) {
     if (language === 'zh-CN') await page.getByRole('button', { name: '中文' }).click()
     await page.evaluate(() => document.fonts.ready)
-    for (const width of [280, 320, 375, 600, 767, 768, 1024, 1440, 1920]) {
-      await page.setViewportSize({ width, height: 900 })
-      const fit = await board(page).evaluate((element) => ({
-        page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        across: element.scrollWidth - element.clientWidth,
-        down: element.scrollHeight - element.clientHeight,
-      }))
-      expect(fit, `${language} at ${width}px`).toEqual({ page: 0, across: 0, down: 0 })
+    for (const view of ['overview', 'hours']) {
+      if (view === 'hours') await page.getByRole('button', { name: /^(Hourly|每小时)$/ }).click()
+      for (const width of [280, 320, 375, 600, 767, 768, 1024, 1440, 1920]) {
+        await page.setViewportSize({ width, height: 900 })
+        const fit = await board(page).evaluate((element) => ({
+          // The hours scroll sideways only, and no two texts share a place.
+          hoursDown: [...element.querySelectorAll('.hours')].reduce((sum, hours) => sum + hours.scrollHeight - hours.clientHeight, 0),
+          overlaps: (() => {
+            const boxes = [...element.querySelectorAll('p:not(.sr-only), dt, dd, .hours, button:not(.hours button)')].filter(item => getComputedStyle(item).visibility === 'visible').map(item => {
+              const range = document.createRange()
+              // The observation time also holds a hidden description.
+            range.selectNodeContents(item.querySelector('[title]') ?? item)
+              // The width of the text, but the height of the element: the font's own box is taller than a tight line.
+              const { top, bottom, left, right } = item.getBoundingClientRect()
+              const text = range.getBoundingClientRect()
+              return { text: item.textContent, box: item.matches('.hours, button') ? { top, bottom, left, right } : { top, bottom, left: text.left, right: text.right } }
+            })
+            return boxes.flatMap((a, i) => boxes.slice(i + 1).filter(b => Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left) > 1
+              && Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top) > 4).map(b => `${a.text} / ${b.text}`))
+          })(),
+          page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          across: element.scrollWidth - element.clientWidth,
+          down: element.scrollHeight - element.clientHeight,
+        }))
+        expect(fit, `${language} ${view} at ${width}px`).toEqual({ hoursDown: 0, overlaps: [], page: 0, across: 0, down: 0 })
+      }
     }
+    await page.getByRole('button', { name: /^(Back|返回)$/ }).click()
   }
 })
 
-test('keeps the text on the screen clear of the presenter, even when she jumps', async ({ page }) => {
+for (const view of ['overview', 'hours']) test(`keeps the ${view} on the screen clear of the presenter, even when she jumps`, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.clock.install({ time: new Date('2026-10-05T04:00:00Z') })
   await mockWeather(page)
   await page.goto('/')
   await search(page)
+  if (view === 'hours') await page.getByRole('button', { name: 'Hourly' }).click()
   await page.evaluate(() => document.fonts.ready)
+  // From here only the test moves the clock. Otherwise a slow browser misses the whole jump between two looks.
+  await page.clock.pauseAt(new Date('2026-10-05T04:00:30Z'))
   // Counts the canvas pixels behind the text that are not the plain screen.
   const covered = () => board(page).evaluate((element) => {
     const canvas = document.querySelector('canvas')!
@@ -63,7 +90,10 @@ test('keeps the text on the screen clear of the presenter, even when she jumps',
       if (texts.currentNode.parentElement!.closest('.sr-only')) continue
       const range = document.createRange()
       range.selectNodeContents(texts.currentNode)
-      const { x, y, width, height } = range.getBoundingClientRect()
+      const { x, y, right, height } = range.getBoundingClientRect()
+      // Hours that are scrolled out of view cannot be covered.
+      const width = Math.min(right, texts.currentNode.parentElement!.closest('.hours')?.getBoundingClientRect().right ?? right) - x
+      if (width <= 0) continue
       const { data } = canvas.getContext('2d')!.getImageData((x - box.x) * scale, (y - box.y) * scale, width * scale, height * scale)
       for (let i = 0; i < data.length; i += 4) {
         const color = [data[i], data[i + 1], data[i + 2]].join()
@@ -110,6 +140,57 @@ test('the presenter looks puzzled when the mouse is over her, and still jumps on
   await presenter.hover()
   await page.clock.runFor(100)
   expect(await question()).toBe(false)
+})
+
+test('switching to the hours and back moves nothing else', async ({ page }) => {
+  await mockWeather(page)
+  await page.goto('/')
+  await search(page)
+  await showScrollbar(page)
+  const places = async () => [await board(page).boundingBox(), await board(page).getByText('Sunrise').boundingBox(),
+    await page.getByRole('button', { name: /^(Hourly|Back)$/ }).evaluate(button => [button.parentElement!, button].map(element => { const { top, bottom } = element.getBoundingClientRect(); return [top, bottom] })),
+    await page.getByRole('list', { name: 'Forecast' }).boundingBox()]
+  for (const width of [280, 375, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    const before = await places()
+    await page.getByRole('button', { name: 'Hourly' }).click()
+    expect(await places(), `${width}px`).toEqual(before)
+    await page.getByRole('button', { name: 'Back' }).click()
+    expect(await places(), `${width}px`).toEqual(before)
+  }
+})
+
+test('scrolls through the hours by keyboard and starts over on another day', async ({ page }) => {
+  await mockWeather(page)
+  await page.goto('/')
+  await search(page)
+  await page.getByRole('button', { name: 'Hourly' }).click()
+  const hours = page.getByRole('group', { name: 'Hourly forecast' })
+  await expect(hours.getByText('12:00')).toBeInViewport()
+  await expect(hours.getByText('23:00')).not.toBeInViewport()
+  await hours.focus()
+  await expect.poll(async () => { await page.keyboard.press('ArrowRight'); return hours.evaluate(element => element.scrollLeft) }).toBeGreaterThan(100)
+  await page.waitForTimeout(500) // The browser may still be gliding to a stop.
+  await page.getByRole('button', { name: /Thunderstorm/ }).click()
+  await expect(hours.getByText('00:00')).toBeInViewport()
+  expect(await hours.evaluate(element => element.scrollLeft)).toBe(0)
+  // The button after the last hour leads to the first hour of the next day.
+  await page.getByRole('button', { name: 'Next day' }).click()
+  await expect(page.getByRole('button', { name: /^Tue, Clear/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(hours).toBeFocused()
+  expect(await hours.evaluate(element => element.scrollLeft)).toBe(0)
+})
+
+test('lines the favorites up with the studio', async ({ page }) => {
+  await mockWeather(page)
+  await page.goto('/')
+  await search(page)
+  await board(page).getByRole('button', { name: /^Favorite / }).click()
+  for (const width of [280, 375, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    const left = (await page.getByRole('list', { name: 'Favorites' }).getByRole('listitem').boundingBox())!.x
+    expect(left, `${width}px`).toBe((await page.locator('.studio').boundingBox())!.x)
+  }
 })
 
 test('puts the data on the studio screen when it fits and below the studio on phones', async ({ page }) => {

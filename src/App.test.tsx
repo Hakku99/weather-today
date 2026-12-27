@@ -208,6 +208,44 @@ describe('weather search UI', () => {
     expect(screen.queryByText('29°C')).not.toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Weather loaded for Singapore, SG.')
   })
+  it('switches between the overview and the hours of the picked day', async () => {
+    const user = userEvent.setup()
+    const service: WeatherService = { findLocations: vi.fn().mockResolvedValue([johor]),
+      getWeather: vi.fn().mockResolvedValueOnce(parseWeather(fullWeather(), johor)).mockResolvedValueOnce(parseWeather({ ...fullWeather(), forecast: null }, johor)) }
+    render(<App service={service} />)
+    await user.type(screen.getByRole('textbox'), 'Johor{Enter}')
+    const open = await screen.findByRole('button', { name: 'Hourly' })
+    // The button comes after both sunrise and sunset.
+    expect(screen.getByText('Sunset').compareDocumentPosition(open)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    await user.click(open)
+    const back = screen.getByRole('button', { name: 'Back' })
+    expect(back).toHaveFocus()
+    expect(screen.getByText('Feels like')).not.toBeVisible()
+    const hours = () => within(screen.getByRole('group', { name: 'Hourly forecast' })).getAllByRole('listitem')
+    expect(hours()).toHaveLength(12)
+    expect(hours()[0]).toHaveTextContent('12:0027°Rain chance 0%')
+    expect(within(hours()[0]!).getByRole('img', { name: 'Clouds' })).toBeInTheDocument()
+    // The end of today leads on to tomorrow, and the last day has no next one.
+    await user.click(screen.getByRole('button', { name: 'Next day' }))
+    expect(hours()).toHaveLength(24)
+    expect(screen.getByRole('group', { name: 'Hourly forecast' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: /^Sun, Rain/ })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(screen.getByRole('button', { name: /^Wed, Fog/ }))
+    expect(screen.queryByRole('button', { name: 'Next day' })).not.toBeInTheDocument()
+    // Tuesday is clear: a moon at midnight, the sun at noon.
+    await user.click(within(screen.getByRole('list', { name: 'Forecast' })).getAllByRole('button')[3]!)
+    expect(hours()[0]).toHaveTextContent('00:0024°Rain chance 60%')
+    const icon = (hour: number) => within(hours()[hour]!).getByRole('img', { name: 'Clear' }).style.backgroundPosition
+    expect(icon(0)).not.toBe(icon(12))
+    expect(icon(23)).toBe(icon(0))
+    await user.click(back)
+    expect(screen.getByText('Feels like')).toBeVisible()
+    // A new result starts with the overview, and without a forecast there is nothing to switch to.
+    await user.click(screen.getByRole('button', { name: 'Hourly' }))
+    await user.click(screen.getByRole('button', { name: 'Search' }))
+    expect(await screen.findByText('Feels like')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Hourly' })).not.toBeInTheDocument()
+  })
   it('shows any forecast day, and starts at today again for a new result', async () => {
     const user = userEvent.setup()
     const service: WeatherService = { findLocations: vi.fn().mockResolvedValue([johor]),
@@ -217,7 +255,7 @@ describe('weather search UI', () => {
     const days = within(await screen.findByRole('list', { name: 'Forecast' })).getAllByRole('button')
     expect(days.map(day => day.getAttribute('aria-label'))).toEqual([
       'Today, Clouds, High 30°, Low 25°', 'Sun, Rain, High 28°, Low 24°', 'Mon, Thunderstorm, High 27°, Low 23°',
-      'Tue, Clear, High 26°, Low 22°', 'Wed, Haze, High 25°, Low 21°',
+      'Tue, Clear, High 26°, Low 22°', 'Wed, Fog, High 25°, Low 21°',
     ])
     await user.click(days[2]!)
     expect(days[2]).toHaveAttribute('aria-pressed', 'true')

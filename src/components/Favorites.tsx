@@ -15,7 +15,8 @@ type Props = {
 export default function Favorites({ favorites, loading, onShow, onRemove, language, t }: Props) {
   if (!favorites.length) return null
   return (
-    <ul aria-label={t('Favorites')} className="mb-3 flex gap-2 overflow-x-auto p-1">
+    // The padding keeps focus rings from being cut off; the margin lines the row up with the page again.
+    <ul aria-label={t('Favorites')} className="-mx-1 mb-3 flex gap-2 overflow-x-auto p-1">
       {favorites.map((location) => {
         const place = placeName(location, language)
         return (

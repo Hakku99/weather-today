@@ -21,20 +21,22 @@ describe('OpenWeather proxy', () => {
     expect(response.headers.get('cache-control')).toContain('s-maxage=86400')
     expect(await response.json()).toEqual([{ name: 'Tokyo' }])
   })
-  it('combines metric weather and forecast into one response', async () => {
-    fetcher.mockImplementation(async url => Response.json(String(url).includes('/forecast') ? { list: [] } : { main: { temp: 1 } }))
+  it('combines metric weather with the Open-Meteo forecast, which never sees the key', async () => {
+    fetcher.mockImplementation(async url => Response.json(String(url).includes('open-meteo') ? { hourly: {} } : { main: { temp: 1 } }))
     const response = await call('lat=0&lon=-103.7')
     const urls = fetcher.mock.calls.map(([url]) => new URL(String(url)))
-    expect(urls.map(url => url.pathname)).toEqual(['/data/2.5/weather', '/data/2.5/forecast'])
-    for (const url of urls) {
-      expect(Object.fromEntries(url.searchParams)).toEqual({ lat: '0', lon: '-103.7', units: 'metric', lang: 'en', appid: 'server-secret' })
-    }
-    expect(await response.json()).toEqual({ main: { temp: 1 }, forecast: { list: [] } })
+    expect(urls.map(url => url.origin + url.pathname)).toEqual(['https://api.openweathermap.org/data/2.5/weather', 'https://api.open-meteo.com/v1/forecast'])
+    expect(Object.fromEntries(urls[0]!.searchParams)).toEqual({ lat: '0', lon: '-103.7', units: 'metric', lang: 'en', appid: 'server-secret' })
+    expect(Object.fromEntries(urls[1]!.searchParams)).toMatchObject({
+      latitude: '0', longitude: '-103.7', models: 'icon_seamless', timezone: 'auto', timeformat: 'unixtime', wind_speed_unit: 'ms',
+    })
+    expect(String(urls[1])).not.toContain('server-secret')
+    expect(await response.json()).toEqual({ main: { temp: 1 }, forecast: { hourly: {} } })
     expect(response.headers.get('cache-control')).toContain('s-maxage=300')
   })
   it.each(['status', 'network', 'body'])('keeps current weather when the forecast fails (%s), cached only briefly', async (kind) => {
     fetcher.mockImplementation(async url => {
-      if (!String(url).includes('/forecast')) return Response.json({ main: { temp: 1 } })
+      if (!String(url).includes('open-meteo')) return Response.json({ main: { temp: 1 } })
       if (kind === 'network') throw new Error('https://x/?appid=server-secret')
       return new Response(kind === 'body' ? '{broken' : 'server-secret', { status: kind === 'status' ? 500 : 200 })
     })

@@ -68,6 +68,14 @@ main[data-theme='dark'] {
     &:hover:not(:disabled) { @apply bg-highlight; }
     &:disabled { @apply cursor-default; }
   }
+  /* A square pixel scrollbar. Only Firefox lacks the parts, and any standard property would switch them off elsewhere. */
+  .hours {
+    &::-webkit-scrollbar { height: .6em; }
+    &::-webkit-scrollbar-track { border: 2px solid var(--line); background: var(--chosen); }
+    &::-webkit-scrollbar-thumb { background: var(--soft); }
+    &::-webkit-scrollbar-thumb:hover { background: var(--ink); }
+    @supports not selector(::-webkit-scrollbar) { scrollbar-width: thin; scrollbar-color: var(--soft) var(--line); }
+  }
   .studio { container-type: inline-size; }
   /* On the canvas screen, 1em is 9 studio pixels, so text scales with the artwork. */
   @media (width >= 48rem) {
