@@ -44,7 +44,7 @@ function WeatherData({ weather, selected, onSelect, favorite, onFavorite, langua
           <PixelIcon name={favorite ? 'starred' : 'star'} />{t('Favorite')}
         </button>
       </header>
-      <div className="grid grid-cols-[1fr_auto] items-center gap-x-[1.2em] gap-y-[.6em] py-[.5em] max-[22rem]:grid-cols-1 md:flex-1 md:grid-cols-[1fr_auto_4.9em] md:py-[.35em]">
+      <div className="beside-presenter grid grid-cols-[1fr_auto] items-center gap-x-[1.2em] gap-y-[.6em] py-[.5em] max-[22rem]:grid-cols-1 md:flex-1 md:content-evenly">
         <div className="flex min-w-0 items-center gap-x-[.8em]">
           <p className="text-[3.4em] leading-none max-[22rem]:text-[2.4em]">{Math.round(day.temperature)}°<span className="align-top text-[.45em]">C</span></p>
           <div>
@@ -61,11 +61,10 @@ function WeatherData({ weather, selected, onSelect, favorite, onFavorite, langua
             <div key={label} className="contents"><dt className="text-soft">{t(label)}</dt><dd className="text-right">{value}</dd></div>
           ))}
         </dl>
-        {/* Above the presenter's head on the studio screen, so it has to stay short and at the top. */}
         {sun && utcOffset !== null && (
-          <dl className="flex flex-wrap justify-between gap-x-[1em] max-md:col-span-full max-md:border-t-2 max-md:border-line max-md:pt-[.6em] md:flex-col md:self-start md:leading-[1.1]">
+          <dl className="col-span-full flex flex-wrap justify-between gap-x-[1em] border-t-2 border-line pt-[.6em]">
             {([['Sunrise', sun.sunrise], ['Sunset', sun.sunset]] as const).map(([label, time]) => (
-              <div key={label} className="flex gap-x-[.6em] md:flex-col">
+              <div key={label} className="flex gap-x-[.6em]">
                 <dt className="text-soft">{t(label)}</dt><dd className="whitespace-nowrap">{formatClock(time, utcOffset)}</dd>
               </div>
             ))}

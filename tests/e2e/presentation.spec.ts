@@ -45,29 +45,71 @@ test('keeps all weather data readable at every width, in both languages', async 
   }
 })
 
-test('keeps the text on the screen clear of the presenter', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' })
+test('keeps the text on the screen clear of the presenter, even when she jumps', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
+  await page.clock.install({ time: new Date('2026-10-05T04:00:00Z') })
   await mockWeather(page)
   await page.goto('/')
   await search(page)
   await page.evaluate(() => document.fonts.ready)
-  const lowest = await board(page).getByText('7:00 pm').evaluate((element) => {
-    const range = document.createRange()
-    range.selectNodeContents(element)
-    const text = range.getBoundingClientRect()
-    const canvas = document.querySelector('canvas')!.getBoundingClientRect()
-    const scale = 544 / canvas.width
-    return { right: (text.right - canvas.x) * scale, bottom: (text.bottom - canvas.y) * scale }
+  // Counts the canvas pixels behind the text that are not the plain screen.
+  const covered = () => board(page).evaluate((element) => {
+    const canvas = document.querySelector('canvas')!
+    const box = canvas.getBoundingClientRect()
+    const scale = canvas.width / box.width
+    const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+    let count = 0
+    while (texts.nextNode()) {
+      if (texts.currentNode.parentElement!.closest('.sr-only')) continue
+      const range = document.createRange()
+      range.selectNodeContents(texts.currentNode)
+      const { x, y, width, height } = range.getBoundingClientRect()
+      const { data } = canvas.getContext('2d')!.getImageData((x - box.x) * scale, (y - box.y) * scale, width * scale, height * scale)
+      for (let i = 0; i < data.length; i += 4) {
+        const color = [data[i], data[i + 1], data[i + 2]].join()
+        if (color !== '232,243,255' && color !== '219,234,252') count++
+      }
+    }
+    return count
   })
-  // The top of her hair at that column, read from the canvas: the first pixel that is not the pale blue screen.
-  const hair = () => page.locator('canvas').evaluate((canvas: HTMLCanvasElement, x) => {
-    const { data } = canvas.getContext('2d')!.getImageData(x, 90, 1, 80)
-    for (let y = 0; y < 80; y++) if (data[y * 4 + 2]! < 235) return 90 + y
-    return 999
-  }, Math.round(lowest.right))
-  await expect.poll(hair).toBeLessThan(170)
-  expect(lowest.bottom).toBeLessThanOrEqual(await hair() + 1)
+  await expect.poll(async () => { await page.clock.runFor(100); return covered() }).toBe(0)
+  // The top of her head, to prove that she really leaves the floor.
+  const air = () => page.locator('canvas').evaluate((canvas: HTMLCanvasElement) => canvas.getContext('2d')!.getImageData(410, 105, 1, 1).data[2]!)
+  await page.clock.runFor(4000)
+  expect(await air()).toBeGreaterThan(235)
+  await page.getByRole('button', { name: 'Say hello to the presenter' }).click()
+  let jumped = false
+  for (let time = 0; time < 1000; time += 50) {
+    await page.clock.runFor(50)
+    if (await air() < 235) jumped = true
+    expect(await covered(), `${time}ms into the jump`).toBe(0)
+  }
+  expect(jumped).toBe(true)
+})
+
+test('the presenter looks puzzled when the mouse is over her, and still jumps on a click', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.clock.install({ time: new Date('2026-10-05T04:00:00Z') })
+  await page.goto('/')
+  await page.mouse.move(0, 0)
+  const pixel = (x: number, y: number) => page.locator('canvas').evaluate((canvas: HTMLCanvasElement, [x, y]) =>
+    [...canvas.getContext('2d')!.getImageData(x!, y!, 1, 1).data.slice(0, 3)].join(), [x, y])
+  const question = async () => await pixel(481, 118) === '255,214,92'
+  await expect.poll(async () => { await page.clock.runFor(100); return pixel(428, 200) }).not.toBe('0,0,0')
+  await page.clock.runFor(5000) // Any greeting is over.
+  expect(await question()).toBe(false)
+  const presenter = page.getByRole('button', { name: 'Say hello to the presenter' })
+  await presenter.hover()
+  await page.clock.runFor(200)
+  expect(await question()).toBe(true)
+  await presenter.click()
+  await page.clock.runFor(200)
+  expect(await question()).toBe(false)
+  // Coming back in the middle of a jump does not interrupt it.
+  await page.mouse.move(0, 0)
+  await presenter.hover()
+  await page.clock.runFor(100)
+  expect(await question()).toBe(false)
 })
 
 test('puts the data on the studio screen when it fits and below the studio on phones', async ({ page }) => {

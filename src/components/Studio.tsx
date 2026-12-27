@@ -37,7 +37,8 @@ export default function Studio({ scene, action, cue, t, children }: Props) {
       <canvas ref={canvas} width="544" height="312" className="block w-full [image-rendering:pixelated]"
         role="img" aria-label={t('Weather studio with a presenter. The windows show the weather.')} />
       <button type="button" className="absolute top-[38%] left-[70%] hidden h-[50%] w-[16%] cursor-pointer md:block"
-        aria-label={t('Say hello to the presenter')} onClick={() => stage.current?.act('jump')} />
+        aria-label={t('Say hello to the presenter')} onClick={() => stage.current?.act('jump')}
+        onPointerEnter={event => { if (event.pointerType !== 'touch') stage.current?.hover() }} />
       {children}
     </div>
   )

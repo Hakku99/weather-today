@@ -22,12 +22,12 @@ const gradient = (...stops: [string, string, string, string]) => stops.map(hex) 
 const cloud = (day: string, night: string) => [hex(day), hex(night)] as const
 
 const LOOKS: Record<Sky, Look> = {
-  clear: { gradient: gradient('#1fa9ee', '#a9e4fb', '#141a4e', '#3d3a86'), clouds: 3, cloudTop: 112, cloud: cloud('#ffffff', '#5b61a6') },
-  clouds: { gradient: gradient('#7fb4dc', '#d3e6f2', '#232a5e', '#4a4a86'), clouds: 9, cloudTop: 62, cloud: cloud('#ffffff', '#5f68ab'), tint: { color: '#7f93b4', day: .12, night: .05 } },
-  rain: { gradient: gradient('#6b84a8', '#a9bccf', '#1a2148', '#3a4370'), clouds: 13, cloudTop: 34, cloud: cloud('#93a5bd', '#39426f'), tint: { color: '#3c4f78', day: .3, night: .16 } },
-  thunder: { gradient: gradient('#46507c', '#8088a8', '#11153a', '#2f3260'), clouds: 14, cloudTop: 34, cloud: cloud('#5d668e', '#2a2f58'), tint: { color: '#232a58', day: .46, night: .28 } },
-  snow: { gradient: gradient('#a3b7d0', '#e6eef6', '#2b3566', '#5c6798'), clouds: 11, cloudTop: 62, cloud: cloud('#eef3f9', '#7683b4'), tint: { color: '#eef4fb', day: .34, night: .12 } },
-  mist: { gradient: gradient('#b7c3cd', '#e2e8ea', '#343c60', '#626a8c'), clouds: 6, cloudTop: 62, cloud: cloud('#eef2f3', '#7780a2') },
+  clear: { gradient: gradient('#1fa9ee', '#a9e4fb', '#141a4e', '#3d3a86'), clouds: 3, cloudTop: 84, cloud: cloud('#ffffff', '#5b61a6') },
+  clouds: { gradient: gradient('#7fb4dc', '#d3e6f2', '#232a5e', '#4a4a86'), clouds: 9, cloudTop: 36, cloud: cloud('#ffffff', '#5f68ab'), tint: { color: '#7f93b4', day: .12, night: .05 } },
+  rain: { gradient: gradient('#6b84a8', '#a9bccf', '#1a2148', '#3a4370'), clouds: 13, cloudTop: 12, cloud: cloud('#93a5bd', '#39426f'), tint: { color: '#3c4f78', day: .3, night: .16 } },
+  thunder: { gradient: gradient('#46507c', '#8088a8', '#11153a', '#2f3260'), clouds: 14, cloudTop: 12, cloud: cloud('#5d668e', '#2a2f58'), tint: { color: '#232a58', day: .46, night: .28 } },
+  snow: { gradient: gradient('#a3b7d0', '#e6eef6', '#2b3566', '#5c6798'), clouds: 11, cloudTop: 36, cloud: cloud('#eef3f9', '#7683b4'), tint: { color: '#eef4fb', day: .34, night: .12 } },
+  mist: { gradient: gradient('#b7c3cd', '#e2e8ea', '#343c60', '#626a8c'), clouds: 6, cloudTop: 36, cloud: cloud('#eef2f3', '#7780a2') },
 }
 
 const mix = (a: Color, b: Color, amount: number): Color => [0, 1, 2].map(i => a[i]! + (b[i]! - a[i]!) * amount) as unknown as Color
@@ -91,8 +91,8 @@ export function drawSky(ctx: CanvasRenderingContext2D, sky: Sky, night: number, 
     })
   }
   if (sky === 'clear') {
-    disc(ctx, 86, dark ? 84 : 86, dark ? 13 : 17, dark ? '#ffe48a' : '#fff0a8')
-    disc(ctx, dark ? 92 : 86, dark ? 80 : 86, dark ? 11 : 13, dark ? css(mix(top, horizon, .35)) : '#ffd648')
+    disc(ctx, 86, dark ? 56 : 58, dark ? 13 : 17, dark ? '#ffe48a' : '#fff0a8')
+    disc(ctx, dark ? 92 : 86, dark ? 52 : 58, dark ? 11 : 13, dark ? css(mix(top, horizon, .35)) : '#ffd648')
   }
   const light = mix(...look.cloud, night)
   for (let i = 0; i < look.clouds; i++) {
@@ -117,8 +117,8 @@ export function drawGlass(ctx: CanvasRenderingContext2D, sky: Sky, night: number
 
   if (sky === 'mist') {
     ctx.fillStyle = dark ? '#6d769a' : '#e6ecee'
-    for (let y = 60; y < PANE.height; y += 6) {
-      ctx.globalAlpha = Math.min(dark ? .62 : .82, .12 + (y - 60) / 190 + .08 * Math.sin(y * .21 + clock * .5))
+    for (let y = 30; y < PANE.height; y += 6) {
+      ctx.globalAlpha = Math.min(dark ? .62 : .82, .12 + (y - 30) / 220 + .08 * Math.sin(y * .21 + clock * .5))
       ctx.fillRect(0, y, WIDTH, 6)
     }
     ctx.globalAlpha = 1
@@ -157,8 +157,8 @@ export function drawGlass(ctx: CanvasRenderingContext2D, sky: Sky, night: number
       ctx.fillStyle = color
       ctx.globalAlpha = glow ? .75 : 1
       let x = bolt
-      let y = 52
-      for (const [dx, length] of [[0, 18], [-7, 16], [6, 5], [-6, 18], [5, 4], [-6, 20]] as const) {
+      let y = 28
+      for (const [dx, length] of [[0, 24], [-7, 21], [6, 6], [-6, 24], [5, 5], [-6, 26]] as const) {
         ctx.fillRect(Math.min(x, x + dx) - glow, y - glow, Math.abs(dx) + 3 + glow * 2, 2 + glow * 2)
         x += dx
         ctx.fillRect(x - glow, y - glow, 3 + glow * 2, length + glow * 2)

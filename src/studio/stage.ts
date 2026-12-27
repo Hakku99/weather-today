@@ -22,14 +22,14 @@ export type Scene = {
   /** Shown on the canvas screen when the data panel sits below the studio. */
   headline: string | null
 }
-export type Stage = { update: (scene: Scene) => void; act: (action: Action) => void; destroy: () => void }
+export type Stage = { update: (scene: Scene) => void; act: (action: Action) => void; hover: () => void; destroy: () => void }
 
 const ART = {
   cameraDay, cameraNight, glass, hairClips, presenter, skylineDay, skylineNight, studioDay, studioNight,
 }
 type Art = Record<keyof typeof ART, HTMLImageElement>
 
-const SCREEN = { x: 128, y: 64, width: 302, height: 146 }
+const SCREEN = { x: 128, y: 34, width: 302, height: 176 }
 const PRESENTER = { x: 428, y: 277 }
 const CAMERAS = [{ x: 78, y: 196, flip: 1 }, { x: 492, y: 200, flip: -1 }] as const
 const NAP_AFTER = 45
@@ -53,7 +53,7 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
   layer.height = HEIGHT
   const glassCtx = layer.getContext('2d')
   // Without a canvas the page still works: every fact is in the HTML panel.
-  if (!ctx || !glassCtx) return { update() {}, act() {}, destroy() {} }
+  if (!ctx || !glassCtx) return { update() {}, act() {}, hover() {}, destroy() {} }
 
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const seconds = () => performance.now() / 1000
@@ -93,39 +93,36 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
     ctx!.fillStyle = scene.dark ? '#212d68' : '#dbeafc'
     for (let row = 2; row < height; row += 4) ctx!.fillRect(x, y + row, width, 1)
     if (scene.headline === null || !art) return
-    ctx!.drawImage(art.hairClips, clipCell() * CLIP.width, 0, CLIP.width, CLIP.height, x + 18, y + 30, CLIP.width * 3, CLIP.height * 3)
+    ctx!.drawImage(art.hairClips, clipCell() * CLIP.width, 0, CLIP.width, CLIP.height, x + 18, y + 45, CLIP.width * 3, CLIP.height * 3)
     ctx!.fillStyle = scene.dark ? '#fff6dc' : '#14234f'
     ctx!.font = '60px "Fusion Pixel 12px Proportional SC", sans-serif'
     ctx!.textBaseline = 'middle'
-    ctx!.fillText(scene.headline, x + 122, y + 76, 100)
+    ctx!.fillText(scene.headline, x + 122, y + 91, 100)
   }
 
   const clipOf = ({ sky, night }: Scene) => sky === 'clear' && night > .5 ? 'moon' : sky
   const clipCell = () => CLIPS.indexOf(clipOf(scene))
 
+  /** A light symbol with a dark outline, so it stands out from the window by day and by night. */
+  function drawSymbol(color: string, left: number, top: number, parts: readonly (readonly [number, number, number, number])[]) {
+    ctx!.fillStyle = '#14183a'
+    for (const [x, y, w, h] of parts) ctx!.fillRect(left + x - 1, top + y - 1, w + 2, h + 2)
+    ctx!.fillStyle = color
+    for (const [x, y, w, h] of parts) ctx!.fillRect(left + x, top + y, w, h)
+  }
+
   function drawExtras(frame: Frame, lift: number, now: number) {
     const { x, y } = PRESENTER
-    if (frame === 'startled') {
-      ctx!.fillStyle = '#d9386a'
-      ctx!.fillRect(x + 50, y - 152 - lift, 4, 11)
-      ctx!.fillRect(x + 50, y - 138 - lift, 4, 4)
-    }
+    if (frame === 'startled') drawSymbol('#ffd65c', x + 50, y - 154 - lift, [[0, 0, 5, 12], [0, 15, 5, 5]])
     if (frame.startsWith('puzzled')) {
-      ctx!.fillStyle = '#d9386a'
-      for (const [dx, dy, w, h] of [[2, 0, 7, 2], [0, 2, 3, 3], [8, 2, 3, 5], [5, 7, 4, 2], [5, 9, 2, 3], [5, 14, 2, 2]] as const) {
-        ctx!.fillRect(x + 48 + dx, y - 160 + dy, w, h)
-      }
+      drawSymbol('#ffd65c', x + 48, y - 160, [[2, 0, 7, 2], [0, 2, 3, 3], [8, 2, 3, 5], [5, 7, 4, 2], [5, 9, 2, 3], [5, 14, 2, 2]])
     }
     if (frame.startsWith('nap')) {
-      ctx!.fillStyle = scene.night > .5 ? '#fff3d6' : '#2a3a86'
       for (let i = 0; i < 3; i++) {
         const p = (now / 2.4 + i / 3) % 1
-        const size = [5, 7, 9][Math.floor(p * 3)]!
-        const left = Math.round(x + 44 + p * 18)
-        const top = Math.round(y - 140 - p * 34)
-        ctx!.fillRect(left, top, size, 2)
-        ctx!.fillRect(left, top + size - 1, size, 2)
-        for (let k = 1; k < size - 1; k++) ctx!.fillRect(left + size - 1 - k, top + k, 2, 1)
+        const size = [7, 9, 11][Math.floor(p * 3)]!
+        const diagonal = Array.from({ length: size - 2 }, (_, k) => [size - 2 - k, k + 1, 2, 1] as const)
+        drawSymbol('#fff3d6', Math.round(x + 44 + p * 18), Math.round(y - 140 - p * 34), [[0, 0, size, 2], [0, size - 2, size, 2], ...diagonal])
       }
     }
   }
@@ -225,18 +222,22 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
   motion.addEventListener('change', schedule)
   for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, wake)
 
+  function act(next: Action) {
+    action = next
+    actionStart = seconds()
+    lastActive = actionStart
+    // Showing a forecast replays the clip change, and with it the opening lightning.
+    if (next === 'show') clipStart = actionStart
+    schedule()
+  }
+
   return {
+    act,
+    /** She wonders what the visitor wants, but never breaks off a jump or a forecast for it. */
+    hover() { if (action === 'idle' || action === 'nap') act('puzzled') },
     update(next) {
       if (clipOf(next) !== clipOf(scene)) clipStart = seconds()
       scene = next
-      schedule()
-    },
-    act(next) {
-      action = next
-      actionStart = seconds()
-      lastActive = actionStart
-      // Showing a forecast replays the clip change, and with it the opening lightning.
-      if (next === 'show') clipStart = actionStart
       schedule()
     },
     destroy() {
