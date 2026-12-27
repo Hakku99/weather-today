@@ -49,7 +49,8 @@ The results are `presenter.png` and `hair-clips.png` in [src/studio/art](../src/
 2. `recolor.js` derives a day and a night image from the night version, so both share one layout. `gen6.py` refines them at 2512x1440 (seed 3, denoise 0.55).
 3. `layers.js` and `camera.js` split them into the room, the window glass and the camera.
 4. `kl.js` and `ceiling.mjs` draw the Kuala Lumpur skyline. `ceiling.mjs` also lowers the ceiling.
-5. `page-backdrop.mjs` draws the clouds behind the page.
+5. `floor.js` draws the seams that run to the back of the stage, in the same place by day and by night.
+6. `page-backdrop.mjs` draws the clouds behind the page.
 
 ## Model license
 
