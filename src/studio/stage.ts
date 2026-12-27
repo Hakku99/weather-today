@@ -1,0 +1,249 @@
+import type { Sky } from '../types/weather'
+import cameraDay from './art/camera-day.png'
+import cameraNight from './art/camera-night.png'
+import glass from './art/glass.png'
+import hairClips from './art/hair-clips.png'
+import presenter from './art/presenter.png'
+import skylineDay from './art/skyline-day.png'
+import skylineNight from './art/skyline-night.png'
+import studioDay from './art/studio-day.png'
+import studioNight from './art/studio-night.png'
+import { CLIP, CLIPS, FRAME, frameIndex, headOffset, isOver, poseAt, type Action, type Frame } from './presenter'
+import { boltAt, drawGlass, drawSky, HEIGHT, WIDTH } from './sky'
+
+export type Screen = 'data' | 'static' | 'bars'
+export type Scene = {
+  sky: Sky
+  /** 0 is day, 1 is night. Follows the time at the location, not the theme. */
+  night: number
+  /** The theme of the page, which the screen shares. */
+  dark: boolean
+  screen: Screen
+  /** Shown on the canvas screen when the data panel sits below the studio. */
+  headline: string | null
+}
+export type Stage = { update: (scene: Scene) => void; act: (action: Action) => void; destroy: () => void }
+
+const ART = {
+  cameraDay, cameraNight, glass, hairClips, presenter, skylineDay, skylineNight, studioDay, studioNight,
+}
+type Art = Record<keyof typeof ART, HTMLImageElement>
+
+const SCREEN = { x: 128, y: 64, width: 302, height: 146 }
+const PRESENTER = { x: 428, y: 277 }
+const CAMERAS = [{ x: 78, y: 196, flip: 1 }, { x: 492, y: 200, flip: -1 }] as const
+const NAP_AFTER = 45
+const DIM: Partial<Record<Sky, number>> = { rain: .07, thunder: .13, mist: .03, snow: .02 }
+const BARS = ['#d8dce8', '#e8d04a', '#4fc3d8', '#58b868', '#c860b8', '#d8505a', '#4a62c8']
+
+async function loadArt(): Promise<Art> {
+  const entries = await Promise.all(Object.entries(ART).map(async ([name, source]) => {
+    const image = new Image()
+    image.src = source
+    await image.decode()
+    return [name, image] as const
+  }))
+  return Object.fromEntries(entries) as Art
+}
+
+export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
+  const ctx = canvas.getContext('2d')
+  const layer = document.createElement('canvas')
+  layer.width = WIDTH
+  layer.height = HEIGHT
+  const glassCtx = layer.getContext('2d')
+  // Without a canvas the page still works: every fact is in the HTML panel.
+  if (!ctx || !glassCtx) return { update() {}, act() {}, destroy() {} }
+
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  const seconds = () => performance.now() / 1000
+  let scene = first
+  let night = first.night
+  let art: Art | null = null
+  let action: Action = 'idle'
+  let actionStart = 0
+  let clipStart = -Infinity
+  let lastActive = seconds()
+  let request = 0
+  let destroyed = false
+
+  function drawScreen(clock: number) {
+    const { x, y, width, height } = SCREEN
+    if (scene.screen === 'static') {
+      const tick = motion.matches ? 0 : Math.floor(clock * 14)
+      for (let row = 0; row < height; row += 2) {
+        for (let column = 0; column < width; column += 2) {
+          // Cheap integer hash: grey snow that changes every tick.
+          const hash = Math.imul((row * 151 + column) ^ (tick * 7919), 0x9e3779b1) >>> 24
+          ctx!.fillStyle = ['#2a3158', '#56608e', '#8b95bd', '#c9d1ea'][hash & 3]!
+          ctx!.fillRect(x + column, y + row, 2, 2)
+        }
+      }
+      return
+    }
+    if (scene.screen === 'bars') {
+      BARS.forEach((color, i) => {
+        ctx!.fillStyle = color
+        ctx!.fillRect(x + Math.round(i * width / BARS.length), y, Math.ceil(width / BARS.length), height)
+      })
+      return
+    }
+    ctx!.fillStyle = scene.dark ? '#1c265c' : '#e8f3ff'
+    ctx!.fillRect(x, y, width, height)
+    ctx!.fillStyle = scene.dark ? '#212d68' : '#dbeafc'
+    for (let row = 2; row < height; row += 4) ctx!.fillRect(x, y + row, width, 1)
+    if (scene.headline === null || !art) return
+    ctx!.drawImage(art.hairClips, clipCell() * CLIP.width, 0, CLIP.width, CLIP.height, x + 18, y + 30, CLIP.width * 3, CLIP.height * 3)
+    ctx!.fillStyle = scene.dark ? '#fff6dc' : '#14234f'
+    ctx!.font = '60px "Fusion Pixel 12px Proportional SC", sans-serif'
+    ctx!.textBaseline = 'middle'
+    ctx!.fillText(scene.headline, x + 122, y + 76, 100)
+  }
+
+  const clipOf = ({ sky, night }: Scene) => sky === 'clear' && night > .5 ? 'moon' : sky
+  const clipCell = () => CLIPS.indexOf(clipOf(scene))
+
+  function drawExtras(frame: Frame, lift: number, now: number) {
+    const { x, y } = PRESENTER
+    if (frame === 'startled') {
+      ctx!.fillStyle = '#d9386a'
+      ctx!.fillRect(x + 50, y - 152 - lift, 4, 11)
+      ctx!.fillRect(x + 50, y - 138 - lift, 4, 4)
+    }
+    if (frame.startsWith('puzzled')) {
+      ctx!.fillStyle = '#d9386a'
+      for (const [dx, dy, w, h] of [[2, 0, 7, 2], [0, 2, 3, 3], [8, 2, 3, 5], [5, 7, 4, 2], [5, 9, 2, 3], [5, 14, 2, 2]] as const) {
+        ctx!.fillRect(x + 48 + dx, y - 160 + dy, w, h)
+      }
+    }
+    if (frame.startsWith('nap')) {
+      ctx!.fillStyle = scene.night > .5 ? '#fff3d6' : '#2a3a86'
+      for (let i = 0; i < 3; i++) {
+        const p = (now / 2.4 + i / 3) % 1
+        const size = [5, 7, 9][Math.floor(p * 3)]!
+        const left = Math.round(x + 44 + p * 18)
+        const top = Math.round(y - 140 - p * 34)
+        ctx!.fillRect(left, top, size, 2)
+        ctx!.fillRect(left, top + size - 1, size, 2)
+        for (let k = 1; k < size - 1; k++) ctx!.fillRect(left + size - 1 - k, top + k, 2, 1)
+      }
+    }
+  }
+
+  function drawPresenter(images: Art, now: number, clock: number) {
+    const { x, y } = PRESENTER
+    const { frame, lift } = poseAt(action, now - actionStart, clock, motion.matches)
+    ctx!.fillStyle = 'rgb(60 40 90 / 28%)'
+    for (let row = -5; row <= 5; row++) {
+      const half = Math.round((34 - lift * .3) * Math.sqrt(1 - row * row / 30))
+      ctx!.fillRect(x - half, y + row - 1, half * 2, 1)
+    }
+    ctx!.drawImage(images.presenter, frameIndex(frame) * FRAME.width, 0, FRAME.width, FRAME.height,
+      x - FRAME.footX, y - FRAME.footY - lift, FRAME.width, FRAME.height)
+
+    const [headX, headY] = headOffset(frame)
+    const age = motion.matches ? Infinity : now - clipStart
+    const pop = age < .36 ? Math.round(5 * Math.sin(age / .36 * Math.PI)) : 0
+    const left = x + CLIP.x + headX
+    const top = y + CLIP.y - lift + headY - pop
+    ctx!.drawImage(images.hairClips, clipCell() * CLIP.width, 0, CLIP.width, CLIP.height, left, top, CLIP.width, CLIP.height)
+    if (age < .6) {
+      ctx!.fillStyle = '#fff6c8'
+      for (let k = 0; k < 6; k++) {
+        const radius = 12 + age * 26
+        const angle = k * Math.PI / 3 + .5
+        ctx!.fillRect(Math.round(left + 16 + radius * Math.cos(angle)), Math.round(top + 14 + radius * .8 * Math.sin(angle)), 2, 2)
+      }
+    }
+    drawExtras(frame, lift, now)
+  }
+
+  function drawCameras(images: Art, now: number) {
+    const live = motion.matches || now % 1.6 < 1
+    for (const { x, y, flip } of CAMERAS) {
+      ctx!.fillStyle = 'rgb(30 25 70 / 22%)'
+      for (let row = -3; row <= 3; row++) {
+        const half = Math.round(20 * Math.sqrt(1 - row * row / 12))
+        ctx!.fillRect(x - half, y + 100 + row, half * 2, 1)
+      }
+      ctx!.save()
+      ctx!.translate(x, y)
+      ctx!.scale(flip, 1)
+      blend(images.cameraDay, images.cameraNight, -20)
+      ctx!.fillStyle = live ? '#ff4a5e' : '#7a2140'
+      ctx!.fillRect(-8, -1, 3, 3)
+      ctx!.restore()
+    }
+  }
+
+  function blend(day: HTMLImageElement, dark: HTMLImageElement, x = 0) {
+    ctx!.drawImage(day, x, 0)
+    if (!night) return
+    ctx!.globalAlpha = night
+    ctx!.drawImage(dark, x, 0)
+    ctx!.globalAlpha = 1
+  }
+
+  function draw() {
+    request = 0
+    if (destroyed || !art) return
+    const now = seconds()
+    const still = motion.matches
+    // A fixed clock gives one representative frame when motion is reduced.
+    const clock = still ? 1 : now
+    night = still || Math.abs(scene.night - night) < .01 ? scene.night : night + (scene.night - night) * .07
+    if (isOver(action, now - actionStart)) action = 'idle'
+    if (action === 'idle' && !still && now - lastActive > NAP_AFTER) { action = 'nap'; actionStart = now }
+
+    ctx!.imageSmoothingEnabled = false
+    drawScreen(clock)
+    drawSky(ctx!, scene.sky, night, clock, still)
+    blend(art.skylineDay, art.skylineNight)
+    blend(art.studioDay, art.studioNight)
+    drawGlass(glassCtx!, scene.sky, night, clock, scene.sky === 'thunder' && !still ? boltAt(now - clipStart) : null)
+    glassCtx!.globalCompositeOperation = 'destination-in'
+    glassCtx!.drawImage(art.glass, 0, 0)
+    glassCtx!.globalCompositeOperation = 'source-over'
+    ctx!.drawImage(layer, 0, 0)
+    ctx!.fillStyle = `rgb(29 42 92 / ${(DIM[scene.sky] ?? 0) * (1 - night * .5) * 100}%)`
+    ctx!.fillRect(0, 0, WIDTH, SCREEN.y)
+    ctx!.fillRect(0, SCREEN.y + SCREEN.height, WIDTH, HEIGHT)
+    drawPresenter(art, now, clock)
+    drawCameras(art, now)
+    // Reduced motion needs a new frame only when an action ends.
+    if (!still) schedule()
+    else if (action !== 'idle') window.setTimeout(schedule, 500)
+  }
+
+  const schedule = () => { if (!request && !destroyed) request = requestAnimationFrame(draw) }
+  function wake() {
+    lastActive = seconds()
+    if (action === 'nap') { action = 'idle'; schedule() }
+  }
+
+  void loadArt().then(images => { art = images; schedule() }, () => { /* The HTML panel does not need the art. */ })
+  motion.addEventListener('change', schedule)
+  for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, wake)
+
+  return {
+    update(next) {
+      if (clipOf(next) !== clipOf(scene)) clipStart = seconds()
+      scene = next
+      schedule()
+    },
+    act(next) {
+      action = next
+      actionStart = seconds()
+      lastActive = actionStart
+      // Showing a forecast replays the clip change, and with it the opening lightning.
+      if (next === 'show') clipStart = actionStart
+      schedule()
+    },
+    destroy() {
+      destroyed = true
+      cancelAnimationFrame(request)
+      motion.removeEventListener('change', schedule)
+      for (const type of ['pointerdown', 'keydown'] as const) window.removeEventListener(type, wake)
+    },
+  }
+}

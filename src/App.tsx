@@ -1,0 +1,93 @@
+import { useRef, useState } from 'react'
+import Favorites from './components/Favorites'
+import PixelIcon from './components/PixelIcon'
+import SearchForm from './components/SearchForm'
+import SearchHistory from './components/SearchHistory'
+import Studio from './components/Studio'
+import WeatherBoard from './components/WeatherBoard'
+import { nightAmount, ordinaryDay } from './helpers/daylight'
+import { formatTemperature } from './helpers/weatherData'
+import { useFavorites } from './hooks/useFavorites'
+import { useHistory } from './hooks/useHistory'
+import { useMinute } from './hooks/useMinute'
+import { useLanguage } from './hooks/useLanguage'
+import { useTheme } from './hooks/useTheme'
+import { useWeatherSearch } from './hooks/useWeatherSearch'
+import { placeName } from './i18n'
+import { weatherService, type WeatherService } from './services/weather'
+import { adviceFor } from './studio/lines'
+import type { Action } from './studio/presenter'
+import type { Weather } from './types/weather'
+import './styles/app.css'
+
+const REACTIONS = { idle: 'idle', loading: 'idle', choosing: 'talk', success: 'show', error: 'puzzled' } satisfies Record<string, Action>
+const LINES = {
+  idle: 'Welcome! Which city shall we look at?', loading: 'One moment, finding the channel.',
+  choosing: 'Several places share that name. Which one?', error: 'Hmm, I could not get a picture.',
+}
+
+export default function App({ service = weatherService }: { service?: WeatherService }) {
+  const history = useHistory()
+  const { favorites, isFavorite, toggle, warning: favoritesWarning } = useFavorites()
+  const { theme, warning, choose } = useTheme()
+  const { language, t, choose: chooseLanguage } = useLanguage()
+  const search = useWeatherSearch(service, history.append)
+  const clearButton = useRef<HTMLButtonElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const { phase, weather, place, values, message, announcement } = search.state
+
+  // A picked day belongs to one result; a new result starts at today again.
+  const [picked, setPicked] = useState<{ weather: Weather | null; index: number }>({ weather: null, index: 0 })
+  const selected = picked.weather === weather ? picked.index : 0
+  const day = weather?.days[selected]
+
+  // The sky follows the clock: at the shown city, or where the visitor is until there is one.
+  const now = useMinute()
+  const utcOffset = weather ? weather.utcOffset ?? 0 : -60 * new Date(now * 1000).getTimezoneOffset()
+  const night = nightAmount(now, weather?.sun ?? ordinaryDay(utcOffset))
+  const dark = theme === 'dark'
+  const nextTheme = dark ? 'light' : 'dark'
+  const words = place ? { ...values, place: placeName(place, language) } : values
+
+  return (
+    <main data-favorites={favorites.length > 0} className="min-h-svh bg-page px-3 py-4 text-page-ink transition-colors duration-700 sm:px-6" data-theme={theme}>
+      <div className="mx-auto max-w-[var(--studio-width)]">
+        <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
+          <h1 className="flex min-h-12 items-center text-2xl max-md:order-1">{t("Today's Weather")}</h1>
+          <SearchForm value={search.input} feedback={t(message, words)} announcement={t(announcement, words)}
+            warnings={[history.warning, favoritesWarning, warning].filter(Boolean).map(text => t(text))}
+            invalid={search.state.invalid} loading={search.loading} searching={search.loading && search.state.replayId === null && !search.state.locating}
+            locating={search.state.locating}
+            input={input} clearButton={clearButton} t={t}
+            onChange={search.change} onSearch={() => { void search.search() }} onLocate={() => { void search.locate() }} onClear={search.clear} />
+          <div className="flex gap-2 max-md:order-2 max-md:ml-auto">
+            {/* The system font avoids downloading the large Chinese font for one label. */}
+            <button type="button" className="key font-system" lang={language === 'zh' ? 'en' : 'zh-CN'}
+              onClick={() => chooseLanguage(language === 'zh' ? 'en' : 'zh')}>{language === 'zh' ? 'English' : '中文'}</button>
+            <button type="button" className="key" aria-label={t('Toggle dark mode')} aria-pressed={dark}
+              title={t(`Switch to ${nextTheme} theme`)} onClick={() => choose(nextTheme)}><PixelIcon name={dark ? 'moon' : 'sun'} /></button>
+          </div>
+        </div>
+        <Favorites favorites={favorites} loading={search.loading} onShow={location => search.show(location)} onRemove={toggle} language={language} t={t} />
+        <Studio t={t} action={REACTIONS[phase]} cue={day ?? phase}
+          scene={{
+            sky: day?.sky ?? 'clear', night, dark, headline: day ? formatTemperature(day.temperature) : null,
+            screen: phase === 'loading' ? 'static' : phase === 'error' ? 'bars' : 'data',
+          }}>
+          <WeatherBoard phase={phase} weather={weather} selected={selected} candidates={search.state.candidates} language={language} t={t}
+            favorite={weather !== null && isFavorite(weather.location)} onFavorite={() => { if (weather) toggle(weather.location) }}
+            onSelect={(index) => setPicked({ weather, index })}
+            onChoose={(location) => { if (search.select(location)) clearButton.current?.focus() }} />
+          <p className="border-frame bg-caption px-4 py-2 text-lg text-caption-ink max-md:border-t-4 md:absolute md:bottom-[3%] md:left-[21%] md:max-w-[46%] md:border-3">
+            {t(day ? adviceFor(day) : phase === 'success' ? LINES.idle : LINES[phase])}
+          </p>
+        </Studio>
+        <SearchHistory records={history.records} loading={search.loading} replayId={search.state.replayId} language={language} t={t}
+          input={input} onReplay={(event) => search.show(event.location, event.id)} onDelete={history.remove} isFavorite={isFavorite} onFavorite={toggle} />
+        <footer className="mt-6 text-sm">
+          {t('Weather data ©')} <a className="underline" href="https://openweathermap.org/">OpenWeather</a>
+        </footer>
+      </div>
+    </main>
+  )
+}

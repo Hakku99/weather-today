@@ -1,0 +1,90 @@
+@import 'tailwindcss';
+
+@theme inline {
+  --font-sans: 'Fusion Pixel 12px Proportional SC', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+  --font-system: system-ui, 'Microsoft YaHei', 'PingFang SC', sans-serif;
+  --color-page: var(--page);
+  --color-page-ink: var(--page-ink);
+  --color-frame: var(--frame);
+  --color-panel: var(--panel);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-chosen: var(--chosen);
+  --color-field: #fffbe8;
+  --color-field-ink: #14183a;
+  --color-field-soft: #565b80;
+  --color-highlight: #ffd65c;
+  --color-field-star: #a85a00;
+  --color-caption: #fffbe8;
+  --color-caption-ink: #14183a;
+  --color-alert: #c4224f;
+  --color-star: var(--star);
+}
+
+/* The theme colours the page and the screen. The studio itself follows the time of day. */
+main {
+  --page: #a3b9e4;
+  --page-ink: #14183a;
+  --frame: #14183a;
+  --panel: #e8f3ff;
+  --ink: #14234f;
+  --soft: #3d4f86;
+  --line: #9db6e6;
+  --chosen: #ffffff;
+  --star: #a85a00;
+  /* As large as possible while the whole studio stays in view. */
+  --studio-width: min(1360px, max(46rem, calc((100svh - var(--around-studio, 9rem)) * 544 / 312)));
+  color-scheme: light;
+}
+
+/* The favorites row takes one more line. */
+main[data-favorites='true'] { --around-studio: 13.5rem; }
+
+main[data-theme='dark'] {
+  --page: #14183a;
+  --page-ink: #fff3d6;
+  --frame: #f5a75a;
+  --panel: #1c265c;
+  --ink: #fff6dc;
+  --soft: #c3cdf5;
+  --line: #5a69b4;
+  --chosen: #2c3a80;
+  --star: #ffd65c;
+  color-scheme: dark;
+}
+
+@layer base {
+  body { margin: 0; }
+  main { font-size: 1rem; }
+  :focus-visible { outline: 3px solid #d9386a; outline-offset: 2px; }
+  main[data-theme='dark'] :focus-visible { outline-color: #ffd65c; }
+}
+
+@layer components {
+  /* A chunky studio-console key. */
+  .key {
+    @apply inline-flex min-h-12 min-w-12 shrink-0 cursor-pointer items-center justify-center gap-2 border-3 border-frame bg-field px-3 text-field-ink;
+    &:hover:not(:disabled) { @apply bg-highlight; }
+    &:disabled { @apply cursor-default; }
+  }
+  .studio { container-type: inline-size; }
+  /* On the canvas screen, 1em is 9 studio pixels, so text scales with the artwork. */
+  @media (width >= 48rem) {
+    .board {
+      font-size: calc(9 * 100cqw / 544);
+      line-height: 1.15;
+      top: calc(72 * 100cqw / 544);
+      left: calc(137 * 100cqw / 544);
+      width: calc(284 * 100cqw / 544);
+      height: calc(131 * 100cqw / 544);
+    }
+    /* The presenter stands in front of the lower right part of the screen. */
+    .beside-presenter { width: calc(232 / 284 * 100%); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin { animation: none; }
+  main { transition: none; }
+}

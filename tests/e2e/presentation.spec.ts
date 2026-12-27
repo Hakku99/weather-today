@@ -1,0 +1,255 @@
+import { expect, test, type Page } from '@playwright/test'
+import { THEME_KEY } from '../../src/hooks/useTheme'
+import { fullWeather, johor, locationPayload } from '../../src/test/weatherFixtures'
+import type { Location } from '../../src/types/weather'
+
+const board = (page: Page) => page.getByRole('region', { name: /^(Current weather|当前天气)$/ })
+
+async function mockWeather(page: Page, location: Location = johor, category = 'Clouds') {
+  await page.route('**/api/openweather*', route => route.fulfill({ json: new URL(route.request().url()).searchParams.has('q')
+    ? [{ ...locationPayload(location), local_names: { zh: location.cityZh } }]
+    : { ...fullWeather(), weather: [{ main: category }] } }))
+}
+
+async function search(page: Page) {
+  await page.getByRole('textbox').fill('Johor, MY')
+  await page.getByRole('textbox').press('Enter')
+  await expect(board(page)).toHaveAttribute('data-phase', 'success')
+}
+
+/** Average colour of a studio region, to prove that the canvas really draws. */
+const sample = (page: Page, x: number, y: number, width: number, height: number) => page.locator('canvas').evaluate((canvas: HTMLCanvasElement, [x, y, w, h]) => {
+  const { data } = canvas.getContext('2d')!.getImageData(x!, y!, w!, h!)
+  const sum = [0, 0, 0]
+  for (let i = 0; i < data.length; i++) if (i % 4 < 3) sum[i % 4]! += data[i]!
+  return sum.map(value => value / (data.length / 4))
+}, [x, y, width, height])
+const brightness = async (page: Page, ...area: [number, number, number, number]) => (await sample(page, ...area)).reduce((a, b) => a + b) / 3
+
+test('keeps all weather data readable at every width, in both languages', async ({ page }) => {
+  await mockWeather(page, { ...johor, city: 'Llanfairpwllgwyngyll by the sea', cityZh: '克拉斯诺亚尔斯克边疆区新西伯利亚' }, 'Thunderstorm')
+  await page.goto('/')
+  await search(page)
+  for (const language of ['en', 'zh-CN']) {
+    if (language === 'zh-CN') await page.getByRole('button', { name: '中文' }).click()
+    await page.evaluate(() => document.fonts.ready)
+    for (const width of [280, 320, 375, 600, 767, 768, 1024, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 900 })
+      const fit = await board(page).evaluate((element) => ({
+        page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        across: element.scrollWidth - element.clientWidth,
+        down: element.scrollHeight - element.clientHeight,
+      }))
+      expect(fit, `${language} at ${width}px`).toEqual({ page: 0, across: 0, down: 0 })
+    }
+  }
+})
+
+test('keeps the text on the screen clear of the presenter', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockWeather(page)
+  await page.goto('/')
+  await search(page)
+  await page.evaluate(() => document.fonts.ready)
+  const lowest = await board(page).getByText('7:00 pm').evaluate((element) => {
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    const text = range.getBoundingClientRect()
+    const canvas = document.querySelector('canvas')!.getBoundingClientRect()
+    const scale = 544 / canvas.width
+    return { right: (text.right - canvas.x) * scale, bottom: (text.bottom - canvas.y) * scale }
+  })
+  // The top of her hair at that column, read from the canvas: the first pixel that is not the pale blue screen.
+  const hair = () => page.locator('canvas').evaluate((canvas: HTMLCanvasElement, x) => {
+    const { data } = canvas.getContext('2d')!.getImageData(x, 90, 1, 80)
+    for (let y = 0; y < 80; y++) if (data[y * 4 + 2]! < 235) return 90 + y
+    return 999
+  }, Math.round(lowest.right))
+  await expect.poll(hair).toBeLessThan(170)
+  expect(lowest.bottom).toBeLessThanOrEqual(await hair() + 1)
+})
+
+test('puts the data on the studio screen when it fits and below the studio on phones', async ({ page }) => {
+  await mockWeather(page)
+  await page.goto('/')
+  await search(page)
+  const boxes = async () => ({ studio: (await page.locator('canvas').boundingBox())!, data: (await board(page).boundingBox())! })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const wide = await boxes()
+  expect(wide.data.y).toBeGreaterThan(wide.studio.y)
+  expect(wide.data.y + wide.data.height).toBeLessThan(wide.studio.y + wide.studio.height)
+  // The whole studio fits in the window.
+  expect(wide.studio.y + wide.studio.height).toBeLessThanOrEqual(900)
+  await page.setViewportSize({ width: 375, height: 812 })
+  const phone = await boxes()
+  expect(phone.data.y).toBeGreaterThanOrEqual(Math.floor(phone.studio.y + phone.studio.height))
+  for (const button of await page.getByRole('button').all()) {
+    if (!await button.isVisible()) continue
+    const box = (await button.boundingBox())!
+    expect(Math.min(box.width, box.height), await button.innerText()).toBeGreaterThanOrEqual(44)
+  }
+})
+
+// 04:00 UTC is noon in Johor Bahru, and 16:00 UTC is midnight.
+const NOON = new Date('2026-10-05T04:00:00Z')
+const MIDNIGHT = new Date('2026-10-05T16:00:00Z')
+const SKY: [number, number, number, number] = [24, 60, 60, 30]
+const FLOOR: [number, number, number, number] = [0, 270, 40, 40]
+const SCREEN: [number, number, number, number] = [380, 74, 40, 20]
+
+test('changes the windows with the weather', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(NOON)
+  await mockWeather(page, johor, 'Clear')
+  await page.goto('/')
+  await search(page)
+  await expect(page.getByText('Clear skies. A good day to go outside.')).toBeVisible()
+  await expect.poll(async () => { const [r, , b] = await sample(page, ...SKY); return b! - r! }).toBeGreaterThan(60)
+  const sunny = await brightness(page, ...SKY)
+  // Monday is stormy in the forecast fixture.
+  await page.getByRole('button', { name: /Thunderstorm/ }).click()
+  await expect(page.getByText('Thunder is around. Stay indoors if you can.')).toBeVisible()
+  await expect.poll(() => brightness(page, ...SKY)).toBeLessThan(sunny - 40)
+})
+
+test('the theme button colours the page and screen, never the time of day', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(NOON)
+  await mockWeather(page, johor, 'Clear')
+  await page.goto('/')
+  await search(page)
+  await expect.poll(() => brightness(page, ...SKY)).toBeGreaterThan(130)
+  const [sky, floor, screen] = [await sample(page, ...SKY), await sample(page, ...FLOOR), await brightness(page, ...SCREEN)]
+  await page.getByRole('button', { name: 'Toggle dark mode' }).click()
+  await expect.poll(() => brightness(page, ...SCREEN)).toBeLessThan(screen - 100)
+  expect(await sample(page, ...SKY)).toEqual(sky)
+  expect(await sample(page, ...FLOOR)).toEqual(floor)
+})
+
+test('the sky follows the time in the city, not the time of the visitor', async ({ browser }) => {
+  // Noon for the visitor in Kuala Lumpur is midnight in New York.
+  const context = await browser.newContext({ timezoneId: 'Asia/Kuala_Lumpur', reducedMotion: 'reduce' })
+  const page = await context.newPage()
+  await page.clock.setFixedTime(NOON)
+  const sys = { sunrise: Date.parse('2026-10-05T10:58:00Z') / 1000, sunset: Date.parse('2026-10-05T22:32:00Z') / 1000 }
+  await page.route('**/api/openweather*', route => route.fulfill({ json: new URL(route.request().url()).searchParams.has('q')
+    ? [{ name: 'New York', country: 'US', lat: 40.7, lon: -74 }]
+    : { ...fullWeather(), weather: [{ main: 'Clear' }], timezone: -14_400, sys } }))
+  await page.goto('/')
+  await expect.poll(() => brightness(page, ...SKY)).toBeGreaterThan(130)
+  await page.getByRole('textbox').fill('New York')
+  await page.getByRole('textbox').press('Enter')
+  await expect(board(page)).toHaveAttribute('data-phase', 'success')
+  await expect.poll(() => brightness(page, ...SKY)).toBeLessThan(100)
+  await expect(page.getByRole('main')).toHaveAttribute('data-theme', 'light')
+  await context.close()
+})
+
+test('night falls while the page stays open', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.install({ time: new Date(MIDNIGHT.getTime() - 6 * 3_600_000) }) // 18:00
+  await mockWeather(page, johor, 'Clear')
+  await page.goto('/')
+  await search(page)
+  await expect.poll(() => brightness(page, ...SKY)).toBeGreaterThan(130)
+  await page.clock.fastForward('02:00:00')
+  await expect.poll(async () => { await page.clock.runFor(100); return brightness(page, ...SKY) }).toBeLessThan(100)
+})
+
+test('animates by default and holds still when motion is reduced', async ({ page }) => {
+  await page.goto('/')
+  await expect.poll(() => brightness(page, 0, 0, 544, 312)).toBeGreaterThan(30)
+  const frame = () => page.locator('canvas').evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
+  const first = await frame()
+  await expect.poll(frame).not.toBe(first)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.waitForTimeout(300)
+  const still = await frame()
+  await page.waitForTimeout(700)
+  expect(await frame()).toBe(still)
+})
+
+test('theme switches preserve data and persist after reload', async ({ page }) => {
+  await mockWeather(page)
+  await page.goto('/')
+  await search(page)
+  const id = await page.locator('[data-history-id]').getAttribute('data-history-id')
+  for (const theme of ['dark', 'light', 'dark']) {
+    await page.getByRole('button', { name: 'Toggle dark mode' }).click()
+    await expect(page.getByRole('main')).toHaveAttribute('data-theme', theme)
+    await expect(page.getByRole('textbox')).toHaveValue('Johor, MY')
+    await expect(page.getByText('29°C', { exact: true })).toBeVisible()
+  }
+  await page.reload()
+  await expect(page.getByRole('main')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.getByRole('button', { name: 'Toggle dark mode' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('[data-history-id]')).toHaveAttribute('data-history-id', id!)
+})
+
+test('follows the system theme and browser language until the visitor chooses', async ({ browser }) => {
+  const context = await browser.newContext({ colorScheme: 'dark', locale: 'zh-CN' })
+  const page = await context.newPage()
+  await page.goto('/')
+  await expect(page.getByRole('main')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+  await expect(page.getByRole('heading', { name: '今日天气' })).toBeVisible()
+  await page.getByRole('button', { name: '切换深色模式' }).click()
+  await page.getByRole('button', { name: 'English' }).click()
+  await page.reload()
+  await expect(page.getByRole('main')).toHaveAttribute('data-theme', 'light')
+  await expect(page.getByRole('heading', { name: "Today's Weather" })).toBeVisible()
+  await context.close()
+})
+
+test('does not download the large Chinese font for an English page', async ({ page }) => {
+  const fonts: string[] = []
+  page.on('request', request => { if (request.resourceType() === 'font') fonts.push(request.url()) })
+  await mockWeather(page)
+  await page.goto('/')
+  await search(page)
+  await page.evaluate(() => document.fonts.ready)
+  expect(await page.evaluate(() => [...document.fonts].filter(font => font.status === 'loaded').length)).toBeGreaterThan(0)
+  // The production build inlines the small Latin font, so it may not be requested at all.
+  expect(fonts.filter(url => !url.includes('latin') && !url.startsWith('data:'))).toEqual([])
+})
+
+test('theme preference corruption and write denial keep controls usable', async ({ page }) => {
+  await page.addInitScript(({ key }) => {
+    localStorage.setItem(key, 'invalid-theme')
+    const original = Storage.prototype.setItem
+    Storage.prototype.setItem = function (name, value) {
+      if (name === key) throw new DOMException('Denied', 'SecurityError')
+      original.call(this, name, value)
+    }
+  }, { key: THEME_KEY })
+  await page.goto('/')
+  await expect(page.getByRole('main')).toHaveAttribute('data-theme', 'light')
+  await page.getByRole('button', { name: 'Toggle dark mode' }).click()
+  await expect(page.getByRole('main')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.getByRole('status')).toContainText('Theme preference could not be saved')
+})
+
+test('text meets WCAG AA contrast in both themes', async ({ page }) => {
+  await page.goto('/')
+  for (const theme of ['light', 'dark']) {
+    if (theme === 'dark') await page.getByRole('button', { name: 'Toggle dark mode' }).click()
+    const ratios = await page.getByRole('main').evaluate((main) => {
+      const style = getComputedStyle(main)
+      const luminance = (name: string) => {
+        // Let the browser parse the value: the production build shortens some of them.
+        const probe = main.appendChild(document.createElement('i'))
+        probe.style.color = style.getPropertyValue(name)
+        const channels = getComputedStyle(probe).color.match(/\d+/g)!.slice(0, 3).map(Number)
+        probe.remove()
+        const [r, g, b] = channels.map(value => value / 255).map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
+        return .2126 * r! + .7152 * g! + .0722 * b!
+      }
+      return [['--page-ink', '--page'], ['--ink', '--panel'], ['--soft', '--panel'], ['--ink', '--chosen'], ['--soft', '--chosen']].map(([text, back]) => {
+        const [light, dark] = [luminance(text!), luminance(back!)].sort((a, b) => b - a)
+        return { text, back, ratio: (light! + .05) / (dark! + .05) }
+      })
+    })
+    for (const { text, back, ratio } of ratios) expect(ratio, `${theme}: ${text} on ${back}`).toBeGreaterThanOrEqual(4.5)
+  }
+})
