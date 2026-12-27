@@ -6,7 +6,7 @@ The presenter and the studio were generated with a local image model, then turne
 
 This 160x206 image is the master sprite, in the colours the site uses. **Every presenter frame must come from the master**: redraw a part of it, never generate the whole character again, or her face will change between poses.
 
-The scripts and the other sources are in `tmp/art-src/`, which is not in the repository. Some intermediate files (`px/`, `art/` and the masks) were not kept, so the process cannot be repeated from the first step. `build3.js` still works: it rebuilds every frame of the shipped sprite exactly.
+The scripts and the other sources are in `tmp/art-src/`, which is not in the repository. Some intermediate files (`px/` and most of `art/`) were not kept, so the process cannot be repeated from the first step. `build3.js` still works: it rebuilds every frame of the shipped sprite exactly.
 
 ## Generation
 
