@@ -212,6 +212,25 @@ test('scrolls through the hours by keyboard and starts over on another day', asy
   expect(await hours.evaluate(element => element.scrollLeft)).toBe(0)
 })
 
+test('Escape leads from the hours back to the overview', async ({ page }) => {
+  await mockWeather(page)
+  await page.goto('/')
+  await search(page)
+  const hours = page.getByRole('group', { name: 'Hourly forecast' })
+  await page.getByRole('button', { name: 'Hourly' }).click()
+  await hours.focus()
+  await page.keyboard.press('Escape')
+  await expect(hours).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Hourly' })).toBeFocused()
+  // Also from the search box, which keeps its focus and text.
+  await page.getByRole('button', { name: 'Hourly' }).click()
+  await page.getByRole('textbox').focus()
+  await page.keyboard.press('Escape')
+  await expect(hours).toBeHidden()
+  await expect(page.getByRole('textbox')).toBeFocused()
+  await expect(page.getByRole('textbox')).toHaveValue('Johor, MY')
+})
+
 test('lines the favorites up with the studio', async ({ page }) => {
   await mockWeather(page)
   await page.goto('/')

@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { placeName, type Language, type Translate } from '../i18n'
 import { nightAmount, ordinaryDay } from '../helpers/daylight'
 import { formatClock } from '../helpers/weatherData'
@@ -23,6 +23,19 @@ function WeatherData({ weather, selected, onSelect, favorite, onFavorite, langua
   const observationId = useId()
   // A new search unmounts the data, so every result starts with the overview.
   const [hourly, setHourly] = useState(false)
+  const viewButton = useRef<HTMLButtonElement>(null)
+  // Escape leads back to the overview from anywhere on the page.
+  useEffect(() => {
+    if (!hourly) return
+    const back = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing) return
+      // The hours disappear, so a focus inside them moves to the button that opens them.
+      if (document.activeElement?.closest('.hours')) viewButton.current?.focus()
+      setHourly(false)
+    }
+    window.addEventListener('keydown', back)
+    return () => window.removeEventListener('keydown', back)
+  }, [hourly])
   const day = weather.days[selected] ?? weather.days[0]
   const isToday = day === weather.days[0]
   const { observation, sun, utcOffset } = weather
@@ -84,7 +97,7 @@ function WeatherData({ weather, selected, onSelect, favorite, onFavorite, langua
               </dl>
             )}
             {day.hours.length > 0 && (
-              <button type="button" onClick={() => setHourly(!hourly)}
+              <button ref={viewButton} type="button" onClick={() => setHourly(!hourly)}
                 className="ml-auto cursor-pointer border-2 border-line bg-chosen px-[.6em] hover:border-ink max-md:min-h-11 max-md:w-full">
                 {hourly ? <><span aria-hidden="true">&lt; </span>{t('Back')}</> : <>{t('Hourly')}<span aria-hidden="true"> &gt;</span></>}
               </button>
