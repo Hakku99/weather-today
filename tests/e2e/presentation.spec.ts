@@ -117,6 +117,36 @@ for (const view of ['overview', 'hours']) test(`keeps the ${view} on the screen 
   expect(jumped).toBe(true)
 })
 
+test('phones show a close-up, where the presenter jumps on a tap without covering the temperature', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.clock.install({ time: new Date('2026-10-05T04:00:00Z') })
+  await mockWeather(page)
+  await page.goto('/')
+  await search(page)
+  await page.evaluate(() => document.fonts.ready)
+  const canvas = (await page.locator('canvas').boundingBox())!
+  const studio = (await page.locator('.studio').boundingBox())!
+  // About one CSS pixel for each studio pixel, with the sides of the studio cut off.
+  expect(canvas.width / 544).toBeGreaterThan(.95)
+  expect(canvas.x).toBeLessThan(studio.x)
+  await page.clock.pauseAt(new Date('2026-10-05T04:00:30Z'))
+  await page.clock.fastForward(100)
+  // The visible part of the screen that holds the symbol and the temperature.
+  const headline = () => page.locator('canvas').evaluate((canvas: HTMLCanvasElement) =>
+    canvas.getContext('2d')!.getImageData(168, 100, 180, 80).data.join())
+  const air = async () => (await sample(page, 410, 105, 1, 1))[2]!
+  const before = await headline()
+  expect(await air()).toBeGreaterThan(235)
+  await page.getByRole('button', { name: 'Say hello to the presenter' }).click()
+  let jumped = false
+  for (let time = 0; time < 1000; time += 50) {
+    await page.clock.fastForward(50)
+    if (await air() < 235) jumped = true
+    expect(await headline() === before, `${time}ms into the jump`).toBe(true)
+  }
+  expect(jumped).toBe(true)
+})
+
 test('the presenter looks puzzled when the mouse is over her, and still jumps on a click', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.clock.install({ time: new Date('2026-10-05T04:00:00Z') })

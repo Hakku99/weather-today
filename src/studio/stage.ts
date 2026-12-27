@@ -93,11 +93,12 @@ export function createStage(canvas: HTMLCanvasElement, first: Scene): Stage {
     ctx!.fillStyle = scene.dark ? '#212d68' : '#dbeafc'
     for (let row = 2; row < height; row += 4) ctx!.fillRect(x, y + row, width, 1)
     if (scene.headline === null || !art) return
-    ctx!.drawImage(art.hairClips, clipCell() * CLIP.width, 0, CLIP.width, CLIP.height, x + 18, y + 45, CLIP.width * 3, CLIP.height * 3)
+    // Between the left edge of the close-up on phones and the presenter.
+    ctx!.drawImage(art.hairClips, clipCell() * CLIP.width, 0, CLIP.width, CLIP.height, x + 52, y + 74, CLIP.width * 2, CLIP.height * 2)
     ctx!.fillStyle = scene.dark ? '#fff6dc' : '#14234f'
-    ctx!.font = '60px "Fusion Pixel 12px Proportional SC", sans-serif'
+    ctx!.font = '48px "Fusion Pixel 12px Proportional SC", sans-serif'
     ctx!.textBaseline = 'middle'
-    ctx!.fillText(scene.headline, x + 122, y + 91, 100)
+    ctx!.fillText(scene.headline, x + 124, y + 105, 96)
   }
 
   const clipOf = ({ sky, night }: Scene) => sky === 'clear' && night > .5 ? 'moon' : sky
